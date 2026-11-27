@@ -10,6 +10,7 @@
     "LivingEntityDeathMixin",
     "WorldRendererMixin",
     "LivingEntityRendererMixin",
+    "PlayerWheelchairMixin",
     "LivingEntityRenderStateMixin",
     "HandledScreenMixin",
     "ClientPlayerEntityMixin",

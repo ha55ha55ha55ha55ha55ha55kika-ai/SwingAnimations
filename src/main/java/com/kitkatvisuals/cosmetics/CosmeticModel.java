@@ -21,7 +21,7 @@ import java.util.Optional;
  */
 public final class CosmeticModel {
     /** Список косметики. Чтобы добавить новую, положите <id>.json и текстуры в assets и допишите id сюда. */
-    public static final String[] IDS = {"fallen_angel_wings", "angel_halo", "dragon_wings", "backpack", "diamond_sword_back"};
+    public static final String[] IDS = {"fallen_angel_wings", "angel_halo", "dragon_wings", "backpack", "diamond_sword_back", "wheelchair"};
     private static List<CosmeticModel> all;
 
     public final String id;
@@ -36,10 +36,12 @@ public final class CosmeticModel {
     public final CosmeticPose.Bone[] bones;
     public final float animLen;
     public final boolean animLoop;
+    /** Транспорт (коляска): игрок садится, анимация идёт от пройденного пути, а не от времени. */
+    public final boolean ride;
     private float[] scratch;
 
     private CosmeticModel(String id, Identifier texture, Identifier glow, float[] anchor, float[] def, float[] quads,
-                          CosmeticPose.Bone[] bones, float animLen, boolean animLoop) {
+                          CosmeticPose.Bone[] bones, float animLen, boolean animLoop, boolean ride) {
         this.id = id;
         this.texture = texture;
         this.glow = glow;
@@ -54,6 +56,7 @@ public final class CosmeticModel {
         this.bones = bones;
         this.animLen = animLen;
         this.animLoop = animLoop;
+        this.ride = ride;
     }
 
     public boolean animated() {
@@ -142,7 +145,8 @@ public final class CosmeticModel {
                 return new CosmeticModel(id,
                         Identifier.of(KitKatVisualsClient.MOD_ID, "textures/cosmetics/" + tex + ".png"),
                         glow == null ? null : Identifier.of(KitKatVisualsClient.MOD_ID, "textures/cosmetics/" + glow + ".png"),
-                        anchor, def, quads, bones, animLen, animLoop);
+                        anchor, def, quads, bones, animLen, animLoop,
+                        o.has("ride") && o.get("ride").getAsBoolean());
             }
         } catch (Exception e) {
             KitKatVisualsClient.LOGGER.error("Не удалось загрузить косметику {}", id, e);

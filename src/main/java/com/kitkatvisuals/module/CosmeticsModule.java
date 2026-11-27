@@ -44,6 +44,10 @@ public final class CosmeticsModule extends Module {
     private final Map<UUID, Cached> others = new HashMap<>();
     private static final int MAX_OTHERS = 20;
     private static final double OTHERS_RANGE = 64.0;
+    /** Путь коляски по игрокам: {последний x, последний z, пройдено блоков вдоль взгляда тела (со знаком)}. */
+    private final Map<UUID, double[]> rolled = new HashMap<>();
+    /** Радиус большого колеса модели в пикселях (по модели: диаметр 16). */
+    private static final float WHEEL_RADIUS_PX = 8f;
 
     public CosmeticsModule() {
         super("cosmetics", "Cosmetics", "player");
@@ -143,6 +147,9 @@ public final class CosmeticsModule extends Module {
         if (!others.isEmpty() && mc.player != null && mc.player.age % 100 == 0) {
             others.keySet().removeIf(id -> ClientLink.peer(id) == null); // игрок ушёл или перестал присылать
         }
+        if (!rolled.isEmpty() && mc.world != null && mc.player != null && mc.player.age % 100 == 0) {
+            rolled.keySet().removeIf(id -> mc.world.getPlayerByUuid(id) == null);
+        }
     }
 
     // ---------------- отрисовка на персонажах ----------------
@@ -181,14 +188,73 @@ public final class CosmeticsModule extends Module {
         int n = Math.min(near.size(), MAX_OTHERS);
         for (int i = 0; i < n; i++) {
             PlayerEntity o = near.get(i);
-            String raw = ClientLink.cosmeticsOf(o.getUuid());
-            Cached cached = others.get(o.getUuid());
-            if (cached == null || !cached.raw().equals(raw)) {
-                cached = new Cached(raw, parseState(raw));
-                others.put(o.getUuid(), cached);
-            }
-            drawFor(c, o, cached.map());
+            drawFor(c, o, othersState(o));
         }
+    }
+
+    /** Разобранная косметика другого игрока (с кэшем по строке). */
+    private Map<String, CosmeticState> othersState(PlayerEntity o) {
+        String raw = ClientLink.cosmeticsOf(o.getUuid());
+        Cached cached = others.get(o.getUuid());
+        if (cached == null || !cached.raw().equals(raw)) {
+            cached = new Cached(raw, parseState(raw));
+            others.put(o.getUuid(), cached);
+        }
+        return cached.map();
+    }
+
+    /** Позы, в которых косметика не рисуется (и коляска тоже). */
+    private static boolean poseHidesCosmetics(PlayerEntity p) {
+        return switch (p.getPose().name()) {
+            case "SWIMMING", "GLIDING", "FALL_FLYING", "SLEEPING", "DYING", "SPIN_ATTACK" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean hasRideEquipped(Map<String, CosmeticState> st) {
+        if (st == null) return false;
+        for (CosmeticModel cm : CosmeticModel.all()) {
+            if (!cm.ride) continue;
+            CosmeticState s = st.get(cm.id);
+            if (s != null && s.equipped) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Сидит ли игрок в коляске (надета косметика с ride): тогда рендер игрока ставит сидячую позу.
+     * Условия те же, что при отрисовке самой коляски, чтобы поза и коляска не расходились.
+     */
+    public boolean isInWheelchair(PlayerEntity p) {
+        try {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (!isEnabled() || mc.player == null || p == null) return false;
+            if (p.hasVehicle() || p.isInvisible() || p.isSpectator() || poseHidesCosmetics(p)) return false;
+            if (p == mc.player) {
+                parseIfChanged();
+                return hasRideEquipped(states);
+            }
+            if (!showOthers.value || !ClientLink.anyCosmetics()) return false;
+            if (ClientLink.cosmeticsOf(p.getUuid()).isEmpty()) return false;
+            if (mc.player.squaredDistanceTo(p) > OTHERS_RANGE * OTHERS_RANGE) return false;
+            return hasRideEquipped(othersState(p));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Сколько блоков игрок проехал вдоль направления тела с прошлого кадра; копится по UUID. */
+    private double rollDistance(PlayerEntity p, double x, double z, float yawDeg) {
+        double[] r = rolled.computeIfAbsent(p.getUuid(), k -> new double[]{x, z, 0.0});
+        double dx = x - r[0], dz = z - r[1];
+        r[0] = x;
+        r[1] = z;
+        if (dx * dx + dz * dz < 25.0) {                              // телепорт (> 5 блоков) не прокручивает колёса
+            double yaw = Math.toRadians(yawDeg);
+            r[2] += dx * -Math.sin(yaw) + dz * Math.cos(yaw);        // вперёд по телу: (-sin, cos)
+            if (Math.abs(r[2]) > 100000.0) r[2] %= 1000.0;
+        }
+        return r[2];
     }
 
     /** Рисует надетые предметы на игроке p по набору состояний st. */
@@ -197,10 +263,7 @@ public final class CosmeticsModule extends Module {
         boolean any = false;
         for (CosmeticState s : st.values()) if (s.equipped) { any = true; break; }
         if (!any) return;
-        switch (p.getPose().name()) {
-            case "SWIMMING", "GLIDING", "FALL_FLYING", "SLEEPING", "DYING", "SPIN_ATTACK" -> { return; }
-            default -> { }
-        }
+        if (poseHidesCosmetics(p)) return;
         MinecraftClient mc = c.mc;
         double x = MathHelper.lerp(c.tickDelta, p.lastRenderX, p.getX());
         double y = MathHelper.lerp(c.tickDelta, p.lastRenderY, p.getY());
@@ -216,22 +279,39 @@ public final class CosmeticsModule extends Module {
         }
         m.scale(K).rotateY((float) Math.PI).translate(-8f, 0f, -8f);
 
+        // коляска: без наклона при приседании (она едет по земле, а не висит на теле)
+        Matrix4f flat = new Matrix4f(c.m).translate((float) x, (float) y, (float) z).rotateY((float) Math.toRadians(-yaw))
+                .scale(K).rotateY((float) Math.PI).translate(-8f, 0f, -8f);
+        double roll = 0.0;
+        boolean rollKnown = false;
+
         VertexConsumerProvider.Immediate vcp = mc.getBufferBuilders().getEntityVertexConsumers();
         for (CosmeticModel cm : CosmeticModel.all()) {
             CosmeticState s = st.get(cm.id);
             if (s == null || !s.equipped) continue;
             float[] q = cm.quads;
-            if (cm.animated()) {                                    // у каждого игрока своя фаза, чтобы крылья не хлопали синхронно
+            Matrix4f mm = m;
+            if (cm.ride) {
+                if (p.hasVehicle()) continue;                       // сидит в настоящем транспорте: коляска не нужна
+                mm = flat;
+                if (!rollKnown) { roll = rollDistance(p, x, z, yaw); rollKnown = true; }
+                if (cm.animated()) {
+                    // колёса крутятся от проеханного пути: оборот большого колеса = 2*pi*R пикселей модели * размер
+                    double circ = 2.0 * Math.PI * WHEEL_RADIUS_PX * K * Math.max(0.05f, s.scale);
+                    double t = (roll / circ) * cm.animLen;
+                    q = cm.pose((float) (t % (cm.animLen * 1000.0)));
+                }
+            } else if (cm.animated()) {                             // у каждого игрока своя фаза, чтобы крылья не хлопали синхронно
                 float phase = ((p.getUuid().hashCode() & 0x7fffffff) % 1000) / 1000f * cm.animLen;
                 q = cm.pose((mc.world.getTime() + c.tickDelta) / 20f + phase);
             }
             RenderLayer main = RenderLayer.getEntityCutoutNoCull(cm.texture);
             VertexConsumer vc = vcp.getBuffer(main);
-            CosmeticMesh.emit(vc, m, q, cm.ax, cm.ay, cm.az, s.scale, s.ox, s.oy, s.oz, light, false, false);
+            CosmeticMesh.emit(vc, mm, q, cm.ax, cm.ay, cm.az, s.scale, s.ox, s.oy, s.oz, light, false, false);
             vcp.draw(main);
             if (cm.glow != null) {
                 RenderLayer glow = RenderLayer.getEyes(cm.glow);
-                CosmeticMesh.emit(vcp.getBuffer(glow), m, q, cm.ax, cm.ay, cm.az, s.scale, s.ox, s.oy, s.oz, 0xF000F0, false, false);
+                CosmeticMesh.emit(vcp.getBuffer(glow), mm, q, cm.ax, cm.ay, cm.az, s.scale, s.ox, s.oy, s.oz, 0xF000F0, false, false);
                 vcp.draw(glow);
             }
         }

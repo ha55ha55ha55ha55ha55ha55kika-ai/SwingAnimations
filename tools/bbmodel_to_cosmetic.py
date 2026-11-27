@@ -85,6 +85,7 @@ def main():
     ap.add_argument("--shift", default="8,0,6", help="сдвиг из системы автора в систему мода")
     ap.add_argument("--out", default=".", help="папка assets/kitkatvisuals")
     ap.add_argument("--def", dest="defs", default="", help="ox,oy,oz,scale по умолчанию")
+    ap.add_argument("--ride", action="store_true", help="транспорт (коляска): игрок сидит на нём, анимация идёт от пройденного пути, а не от времени")
     args = ap.parse_args()
     shift = [float(x) for x in args.shift.split(",")]
     anchor = [float(x) for x in args.anchor.split(",")]
@@ -97,6 +98,8 @@ def main():
     els = {e["uuid"]: e for e in d["elements"] if e.get("export", True) is not False}
 
     out = {"id": args.id, "texture": tex, "anchor": anchor}
+    if args.ride:
+        out["ride"] = True
     if args.defs:
         v = [float(x) for x in args.defs.split(",")]
         out["def"] = dict(zip(("ox", "oy", "oz", "scale"), v))
