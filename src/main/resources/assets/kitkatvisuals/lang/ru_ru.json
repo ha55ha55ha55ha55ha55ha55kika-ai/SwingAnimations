@@ -991,5 +991,15 @@
   "kitkatvisuals.emote.sit_cute": "Сидеть (мило)",
   "kitkatvisuals.emote.sit_stocking": "Сидеть (чулки)",
   "kitkatvisuals.emote.lie_cute": "Лежать (мило)",
-  "kitkatvisuals.emote.katana_chop": "Удар катаной"
+  "kitkatvisuals.emote.katana_chop": "Удар катаной",
+  "kitkatvisuals.setting.breasts.scale": "Масштаб",
+  "kitkatvisuals.setting.breasts.width": "Ширина",
+  "kitkatvisuals.setting.breasts.height": "Высота",
+  "kitkatvisuals.setting.breasts.depth": "Выступ (глубина)",
+  "kitkatvisuals.setting.breasts.tilt": "Наклон (градусы)",
+  "kitkatvisuals.setting.breasts.sag": "Обвисание",
+  "kitkatvisuals.setting.breasts.bounce_y": "Вертикальное подпрыгивание",
+  "kitkatvisuals.setting.breasts.sway_x": "Раскачивание в стороны",
+  "kitkatvisuals.setting.breasts.sway_rot": "Раскачивание при поворотах",
+  "kitkatvisuals.setting.breasts.breath_amp": "Сила дыхания"
 }

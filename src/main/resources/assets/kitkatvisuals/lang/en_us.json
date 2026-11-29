@@ -795,5 +795,15 @@
   "kitkatvisuals.emote.sit_cute": "Sit (cute)",
   "kitkatvisuals.emote.sit_stocking": "Sit (stockings)",
   "kitkatvisuals.emote.lie_cute": "Lie down (cute)",
-  "kitkatvisuals.emote.katana_chop": "Katana chop"
+  "kitkatvisuals.emote.katana_chop": "Katana chop",
+  "kitkatvisuals.setting.breasts.scale": "Scale",
+  "kitkatvisuals.setting.breasts.width": "Width",
+  "kitkatvisuals.setting.breasts.height": "Height",
+  "kitkatvisuals.setting.breasts.depth": "Projection (depth)",
+  "kitkatvisuals.setting.breasts.tilt": "Tilt (deg)",
+  "kitkatvisuals.setting.breasts.sag": "Sag",
+  "kitkatvisuals.setting.breasts.bounce_y": "Vertical bounce",
+  "kitkatvisuals.setting.breasts.sway_x": "Side sway",
+  "kitkatvisuals.setting.breasts.sway_rot": "Turn sway",
+  "kitkatvisuals.setting.breasts.breath_amp": "Breathing strength"
 }

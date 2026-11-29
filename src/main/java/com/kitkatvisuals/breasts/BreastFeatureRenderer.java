@@ -40,7 +40,7 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
         if (breastSize < 0.02f) return;
         float zOffset = 0.0625f - bSize * 0.0625f;
         breastSize += 0.5f * Math.abs(bSize - 0.7f) * 2f;
-        int outward = Math.min(Math.round(d.cleavage * 100f), 10);
+        int outward = Math.min(Math.round(d.cleavage * 100f), 30);
 
         RenderLayer type = RenderLayer.getEntityTranslucent(state.skinTextures.texture());
         VertexConsumer vc = consumers.getBuffer(type);
@@ -87,16 +87,19 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
         }
         rotation = Math.min(rotation, breastSize + 0.2f);
         rotation = Math.min(rotation, 1f);
+        rotation *= 1f - 0.7f * d.sag;
 
         if (d.armored) m.translate(0f, 0f, 0.01f);
 
         Quaternionf q = (left ? RotationAxis.POSITIVE_Y : RotationAxis.NEGATIVE_Y).rotationDegrees(outward)
-                .rotateX(-35f * rotation * DEG);
+                .rotateX((-35f * rotation - d.tilt) * DEG);
         if (d.breathing) {
             float f5 = -(float) Math.cos(d.ageInTicks * 0.09F) * 0.45F + 0.45F;
-            q.rotateX(f5 * DEG);
+            q.rotateX(f5 * d.breathAmp * DEG);
         }
         m.multiply(q);
-        m.scale(0.9995f, 1f, 1f); // против z-fighting
+        // масштаб формы; очень большой размер ещё и увеличивает саму грудь. Точка масштабирования: верх у центра груди
+        float k = d.scale * (1f + Math.max(0f, bSize - 0.8f) * 0.75f);
+        m.scale(0.9995f * k * d.width, k * d.height, k * d.depth); // 0.9995 против z-fighting
     }
 }
