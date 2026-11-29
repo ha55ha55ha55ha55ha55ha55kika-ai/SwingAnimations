@@ -11,6 +11,8 @@
     "WorldRendererMixin",
     "LivingEntityRendererMixin",
     "PlayerWheelchairMixin",
+    "PlayerBreastsMixin",
+    "BreastStateMixin",
     "LivingEntityRenderStateMixin",
     "HandledScreenMixin",
     "ClientPlayerEntityMixin",

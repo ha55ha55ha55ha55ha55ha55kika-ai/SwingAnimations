@@ -216,12 +216,22 @@ public final class ClientLink {
     }
 
     private static String myCosmetics() {
+        String cos = "";
         try {
             var cm = ModuleManager.cosmetics;
-            return cm == null ? "" : cm.shareString();
-        } catch (Throwable t) {
-            return "";
+            cos = cm == null ? "" : cm.shareString();
+        } catch (Throwable ignored) {
+            // косметика не критична
         }
+        try {
+            var bm = ModuleManager.breasts;
+            String b = bm == null ? "" : bm.shareItem();
+            // наша запись идёт первой: реле оставляет не больше 16 предметов, и она не должна выпасть
+            if (!b.isEmpty()) cos = cos.isEmpty() ? b : b + ";" + cos;
+        } catch (Throwable ignored) {
+            // грудь не критична
+        }
+        return cos;
     }
 
     static byte[] encode(int state, String title, String artist) throws IOException {

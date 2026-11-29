@@ -950,5 +950,20 @@
   "kitkatvisuals.setting.mine_hud.recent": "Показывать недавно обновившиеся",
   "kitkatvisuals.setting.mine_hud.sound": "Звук при обновлении шахты",
   "kitkatvisuals.setting.mine_hud.rescan": "Сканировать сейчас",
-  "kitkatvisuals.setting.mine_hud.clear": "Очистить сохранённые шахты"
+  "kitkatvisuals.setting.mine_hud.clear": "Очистить сохранённые шахты",
+  "kitkatvisuals.module.breasts": "Breasts",
+  "kitkatvisuals.tut.mod.breasts": "Грудь на модели игрока с физикой. Ваш размер уходит через реле другим игрокам с модом, они видят его, если у них включено «Показывать у других игроков с модом».",
+  "kitkatvisuals.setting.breasts.size": "Размер",
+  "kitkatvisuals.setting.breasts.cleavage": "Разведение",
+  "kitkatvisuals.setting.breasts.physics": "Физика",
+  "kitkatvisuals.setting.breasts.bounce": "Подпрыгивание",
+  "kitkatvisuals.setting.breasts.floppiness": "Мягкость",
+  "kitkatvisuals.setting.breasts.off_x": "Смещение X",
+  "kitkatvisuals.setting.breasts.off_y": "Смещение Y",
+  "kitkatvisuals.setting.breasts.off_z": "Смещение Z",
+  "kitkatvisuals.setting.breasts.jacket": "Слой одежды",
+  "kitkatvisuals.setting.breasts.breathing": "Дыхание",
+  "kitkatvisuals.setting.breasts.show_others": "Показывать у других игроков с модом",
+  "kitkatvisuals.setting.breasts.show_in_armor": "Показывать поверх нагрудника",
+  "kitkatvisuals.setting.breasts.share": "Показывать другим игрокам с модом"
 }

@@ -52,6 +52,7 @@ public final class ModuleManager {
     public static CustomFovModule customFov;
     public static ZoomModule zoom;
     public static CosmeticsModule cosmetics;
+    public static BreastsModule breasts;
     public static KillEffectModule killEffect;
     public static HitboxesModule hitboxes;
     public static GlowHandModule glowHand;
@@ -150,6 +151,8 @@ public final class ModuleManager {
         MODULES.add(zoom);
         cosmetics = new CosmeticsModule();
         MODULES.add(cosmetics);
+        breasts = new BreastsModule();
+        MODULES.add(breasts);
         freeLook = new FreeLookModule();
         MODULES.add(freeLook);
         fullbright = new FullbrightModule();

@@ -754,5 +754,20 @@
   "kitkatvisuals.setting.mine_hud.recent": "Show recently reset mines",
   "kitkatvisuals.setting.mine_hud.sound": "Sound on mine reset",
   "kitkatvisuals.setting.mine_hud.rescan": "Scan now",
-  "kitkatvisuals.setting.mine_hud.clear": "Clear saved mines"
+  "kitkatvisuals.setting.mine_hud.clear": "Clear saved mines",
+  "kitkatvisuals.module.breasts": "Breasts",
+  "kitkatvisuals.tut.mod.breasts": "Breasts on the player model with bounce physics. Your size is shared through the relay with other Visual users, who see it if they keep “Show on other Visual users” on.",
+  "kitkatvisuals.setting.breasts.size": "Bust size",
+  "kitkatvisuals.setting.breasts.cleavage": "Cleavage",
+  "kitkatvisuals.setting.breasts.physics": "Physics",
+  "kitkatvisuals.setting.breasts.bounce": "Bounce",
+  "kitkatvisuals.setting.breasts.floppiness": "Floppiness",
+  "kitkatvisuals.setting.breasts.off_x": "Offset X",
+  "kitkatvisuals.setting.breasts.off_y": "Offset Y",
+  "kitkatvisuals.setting.breasts.off_z": "Offset Z",
+  "kitkatvisuals.setting.breasts.jacket": "Clothing layer",
+  "kitkatvisuals.setting.breasts.breathing": "Breathing",
+  "kitkatvisuals.setting.breasts.show_others": "Show on other Visual users",
+  "kitkatvisuals.setting.breasts.show_in_armor": "Show over chestplate",
+  "kitkatvisuals.setting.breasts.share": "Share with other Visual users"
 }
