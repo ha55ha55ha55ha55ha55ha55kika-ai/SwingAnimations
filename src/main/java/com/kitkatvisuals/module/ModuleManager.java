@@ -115,6 +115,7 @@ public final class ModuleManager {
         killEffect = new KillEffectModule();
         MODULES.add(killEffect);
         MODULES.add(new PredictionModule());
+        MODULES.add(new CannonPredictionModule());
         customWorld = new CustomWorldModule();
         MODULES.add(customWorld);
         MODULES.add(new HeartShowModule());

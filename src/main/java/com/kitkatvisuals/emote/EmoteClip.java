@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class EmoteClip {
     public static final String[] IDS = {"dab", "cool_dance", "hopak", "twerk", "purr", "yawn_stretch", "meditate",
-            "sit_cute", "sit_stocking", "lie_cute", "katana_chop"};
+            "sit_cute", "sit_stocking", "lie_cute", "katana_chop",
+            "blow_kiss", "beckon", "hair_flip", "hip_sway", "catwalk", "heart_hands"};
     private static final String[] BONES = {"root", "head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
     private static final Map<String, EmoteClip> CACHE = new ConcurrentHashMap<>();
     private static final EmoteClip MISSING = new EmoteClip("", 0f, false);
