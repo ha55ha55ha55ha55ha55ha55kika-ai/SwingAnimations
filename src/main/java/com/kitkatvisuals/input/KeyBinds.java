@@ -39,6 +39,8 @@ public final class KeyBinds {
     public static KeyBinding NOTES;
     public static KeyBinding MARKS_OPEN;
     public static KeyBinding MARKS_HERE;
+    public static KeyBinding EMOTES;
+    public static KeyBinding EMOTE_QUICK;
     private static boolean freeLookDown;
 
     private KeyBinds() {}
@@ -66,6 +68,8 @@ public final class KeyBinds {
         MINIMAP_MARK = reg("minimap_mark", GLFW.GLFW_KEY_B);
         MINIMAP_UNMARK = reg("minimap_unmark", GLFW.GLFW_KEY_UNKNOWN);
         MARKS_OPEN = reg("marks_open", GLFW.GLFW_KEY_G); // список меток (модуль «Метки» должен быть включён)
+        EMOTES = reg("emotes", GLFW.GLFW_KEY_V);              // колесо эмоций (зажать и навести, либо нажать и тапнуть сектор)
+        EMOTE_QUICK = reg("emote_quick", GLFW.GLFW_KEY_UNKNOWN); // быстрая эмоция: повторить последнюю / остановить
         MARKS_HERE = reg("marks_here", GLFW.GLFW_KEY_H); // поставить метку там, где стоите
         NOTES = reg("notes", GLFW.GLFW_KEY_J); // открыть редактор заметок (работает, если модуль «Заметки» включён)
         RECORD = reg("record", GLFW.GLFW_KEY_UNKNOWN); // назначается игроком в «Управлении»
@@ -147,6 +151,14 @@ public final class KeyBinds {
         while (MARKS_OPEN.wasPressed()) {
             com.kitkatvisuals.module.MarksModule mk = com.kitkatvisuals.module.ModuleManager.marks;
             if (mk != null && mk.isEnabled() && mc.currentScreen == null && mc.player != null) mk.openList();
+        }
+        while (EMOTES.wasPressed()) {
+            com.kitkatvisuals.module.EmotesModule em = com.kitkatvisuals.module.ModuleManager.emotes;
+            if (em != null && mc.currentScreen == null && mc.player != null) em.openWheel();
+        }
+        while (EMOTE_QUICK.wasPressed()) {
+            com.kitkatvisuals.module.EmotesModule em = com.kitkatvisuals.module.ModuleManager.emotes;
+            if (em != null && mc.currentScreen == null && mc.player != null) em.quick();
         }
         while (MARKS_HERE.wasPressed()) {
             com.kitkatvisuals.module.MarksModule mk = com.kitkatvisuals.module.ModuleManager.marks;

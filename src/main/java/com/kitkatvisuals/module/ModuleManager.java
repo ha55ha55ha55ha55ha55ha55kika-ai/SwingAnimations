@@ -68,6 +68,7 @@ public final class ModuleManager {
     public static TotemEffectModule totemEffect;
     public static RecordModule recorder;
     public static FriendMarksModule friendMarks;
+    public static EmotesModule emotes;
     private static final Map<String, Integer> RENDER_ERRORS = new LinkedHashMap<>();
     private static final int MAX_RENDER_ERRORS = 5;
 
@@ -153,6 +154,8 @@ public final class ModuleManager {
         MODULES.add(cosmetics);
         breasts = new BreastsModule();
         MODULES.add(breasts);
+        emotes = new EmotesModule();
+        MODULES.add(emotes);
         freeLook = new FreeLookModule();
         MODULES.add(freeLook);
         fullbright = new FullbrightModule();

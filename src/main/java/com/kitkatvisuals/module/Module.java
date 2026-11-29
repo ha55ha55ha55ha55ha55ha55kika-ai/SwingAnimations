@@ -40,8 +40,14 @@ public abstract class Module {
 
     public void toggle() { setEnabled(!isEnabled()); }
 
-    /** Показывать в панели кнопку «Настройки анимаций…» (только для SwingAnimations). */
+    /** Показывать в панели модуля дополнительную кнопку (по умолчанию «Настройки анимаций…» у SwingAnimations). */
     public boolean hasExtraButton() { return false; }
+
+    /** Ключ перевода подписи кнопки. */
+    public String extraButtonKey() { return "kitkatvisuals.ui.open_anim"; }
+
+    /** Какой экран открывает кнопка; null: экран настроек анимаций. */
+    public net.minecraft.client.gui.screen.Screen extraScreen(net.minecraft.client.gui.screen.Screen parent) { return null; }
 
     /** true: модуль активен только пока зажат бинд (включается при нажатии, выключается при отпускании). */
     public boolean holdBind() { return false; }

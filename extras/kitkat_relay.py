@@ -34,7 +34,7 @@ MAX_SERVERS = 200
 MAX_PER_SERVER = 500
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_.]{1,32}$")
-VERSION = 6
+VERSION = 7
 # Косметика: "id=1,размер,x,y,z;id2=1,..." (только надетые предметы). Лимиты те же, что в клиенте (CosmeticState).
 COS_ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 COS_MAX_ITEMS = 16
@@ -70,6 +70,8 @@ CHAT_KEEP = 7 * 86400    # недоставленное сообщение жи�
 CHAT_SEQ = int(time.time() * 1000)   # растёт всегда, в том числе после перезапуска реле
 CHAT = {}       # uuid получателя -> [{seq, from, name, text, ts}]   (хранится в файле, пока не доставлено)
 FRIENDS = {}    # uuid -> {uuid друга: последний известный ник}   (хранится в файле)
+EMOTE_ID_RE = re.compile(r"^[a-z0-9_]{1,24}$")
+EMOTERS = {}    # uuid -> запись присутствия, у кого сейчас играет эмоция (чтобы не перебирать всех игроков)
 PRESENCE = {}   # uuid -> {uuid, name, server, dim, share, x, y, z, ts}
 REQS = {}       # uuid получателя -> {uuid отправителя: {name, ts}}
 MARKS = {}      # uuid владельца -> [{id, owner_name, server, dim, x, y, z, label, ts}]
@@ -495,6 +497,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400)
         uid, name = ident
         share = o.get("share") is True
+        emote = None
+        eo = o.get("emote")
+        if isinstance(eo, dict) and EMOTE_ID_RE.match(str(eo.get("id", ""))):
+            try:
+                emote = {"id": str(eo["id"]), "seq": max(0, min(1000000, int(eo.get("seq", 0)))),
+                         "age": max(0, min(600000, int(eo.get("age", 0))))}
+            except (TypeError, ValueError):
+                emote = None
         with LOCK:
             if rate("syncip", self._ip(), now, 300) or rate("sync", uid, now, 12):
                 return self._send(429)
@@ -502,7 +512,11 @@ class Handler(BaseHTTPRequestHandler):
             if uid not in PRESENCE and len(PRESENCE) >= MAX_PRESENCE:
                 return self._send(503)
             PRESENCE[uid] = {"uuid": uid, "name": name, "server": server, "dim": clean(o.get("dim", ""))[:60],
-                             "anarchy": clean(o.get("anarchy", ""))[:30], "share": share, "x": fnum(o, "x"), "y": fnum(o, "y"), "z": fnum(o, "z"), "ts": now}
+                             "anarchy": clean(o.get("anarchy", ""))[:30], "share": share, "x": fnum(o, "x"), "y": fnum(o, "y"), "z": fnum(o, "z"), "ts": now, "emote": emote}
+            if emote:
+                EMOTERS[uid] = PRESENCE[uid]
+            else:
+                EMOTERS.pop(uid, None)
             changed = False
             my_friends = FRIENDS.get(uid, {})
             for fu in my_friends:                       # у друзей я записан под свежим ником
@@ -543,7 +557,17 @@ class Handler(BaseHTTPRequestHandler):
                     box = CHAT.get(uid, [])
                 chat = [{"seq": m["seq"], "from": m["from"], "name": m["name"], "text": m["text"],
                          "age": int(now - m["ts"])} for m in box if m["from"] in my_friends]
-        self._send(200, {"friends": friends, "requests": requests, "marks": marks, "notices": notices, "chat": chat})
+            emotes = []                                  # у кого на этом сервере сейчас играет эмоция
+            net = net_key(server)
+            for p in list(EMOTERS.values()):
+                e = p.get("emote")
+                if PRESENCE.get(p["uuid"]) is not p or not e or now - p["ts"] > PRESENCE_TTL:
+                    EMOTERS.pop(p["uuid"], None)
+                    continue
+                if p["uuid"] != uid and net_key(p["server"]) == net and len(emotes) < 100:
+                    emotes.append({"uuid": p["uuid"], "id": e["id"], "seq": e["seq"],
+                                   "age": int(e["age"] + (now - p["ts"]) * 1000)})
+        self._send(200, {"friends": friends, "requests": requests, "marks": marks, "notices": notices, "chat": chat, "emotes": emotes})
 
     def _do_friend_request(self, now):
         o = self._json()
@@ -721,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
         now = time.time()
         u = urlparse(self.path)
         if u.path == "/":
-            return self._send(200, {"ok": True, "service": "swing-relay", "version": VERSION, "features": ["cosmetics", "diary", "friends", "chat"]})  # проверка, что сервис жив
+            return self._send(200, {"ok": True, "service": "swing-relay", "version": VERSION, "features": ["cosmetics", "diary", "friends", "chat", "emotes"]})  # проверка, что сервис жив
         if not self._auth():
             return self._send(403)
         if u.path == "/online":

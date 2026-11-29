@@ -675,7 +675,7 @@ public class ClickGuiScreen extends Screen {
             }
             case BUTTON -> {
                 Ui.rect(ctx, x, ry + 1, w, r.h - 2, 6, hov ? Batch.argb(rgb, 0.26f) : Batch.argb(rgb, 0.14f));
-                Text t = Text.translatable("kitkatvisuals.ui.open_anim");
+                Text t = Text.translatable(r.module.extraButtonKey());
                 Hud.text(ctx, t, x + (w - Hud.w(t)) / 2, ty, Ui.TEXT);
             }
         }
@@ -979,7 +979,10 @@ public class ClickGuiScreen extends Screen {
                 }
             }
             case BUTTON -> {
-                if (client != null) client.setScreen(new SettingsScreen(this));
+                if (client != null) {
+                    net.minecraft.client.gui.screen.Screen extra = r.module.extraScreen(this);
+                    client.setScreen(extra != null ? extra : new SettingsScreen(this));
+                }
             }
             default -> { }
         }

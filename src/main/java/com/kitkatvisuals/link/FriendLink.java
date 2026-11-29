@@ -8,6 +8,7 @@ import com.kitkatvisuals.KitKatVisualsClient;
 import com.kitkatvisuals.event.EventBus;
 import com.kitkatvisuals.event.NotificationEvent;
 import com.kitkatvisuals.module.ClientLinkModule;
+import com.kitkatvisuals.module.EmotesModule;
 import com.kitkatvisuals.module.FriendMarksModule;
 import com.kitkatvisuals.module.ModuleManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -88,6 +89,11 @@ public final class FriendLink {
     private static volatile List<Online> online = List.of();
 
     private static volatile long nextSyncAt = 0;
+
+    /** Синхронизировать как можно скорее (например, когда игрок запустил эмоцию). */
+    public static void syncSoon() {
+        nextSyncAt = 0;
+    }
     private static volatile boolean syncBusy = false;
     private static volatile boolean warnedAuth = false;
     private static volatile boolean warnedDown = false;
@@ -195,7 +201,9 @@ public final class FriendLink {
         if (now < nextSyncAt || syncBusy) return;
         JsonObject body = presence(c, true);
         if (body == null) return;
-        body.addProperty("chat_ack", FriendChat.lastSeq());   // подтверждаем реле, что сообщения чата до этого номера получены
+        body.addProperty("chat_ack", FriendChat.lastSeq());
+        EmotesModule emo = ModuleManager.emotes;
+        if (emo != null) emo.addToPresence(body);          // играющая эмоция уходит на реле вместе с синхронизацией   // подтверждаем реле, что сообщения чата до этого номера получены
         nextSyncAt = now + SYNC_MS + ThreadLocalRandom.current().nextInt(400);
         syncBusy = true;
         EXEC.execute(() -> {
@@ -415,6 +423,8 @@ public final class FriendLink {
             requests = List.copyOf(rl);
             marks = List.copyOf(ml);
             FriendChat.onSync(c, arr(o, "chat"));
+            EmotesModule emo = ModuleManager.emotes;
+            if (emo != null) emo.onSync(arr(o, "emotes"));
 
             List<JsonObject> notes = new ArrayList<>();
             for (JsonElement e : arr(o, "notices")) if (e.isJsonObject()) notes.add(e.getAsJsonObject());
