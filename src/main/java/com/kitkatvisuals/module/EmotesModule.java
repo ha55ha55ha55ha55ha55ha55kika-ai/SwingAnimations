@@ -45,6 +45,8 @@ public final class EmotesModule extends Module {
     private volatile int mineSeq;
     private volatile String lastId;           // последняя запущенная эмоция: её повторяет клавиша «быстрая эмоция»
     private final Map<UUID, Remote> remotes = new ConcurrentHashMap<>();
+    /** Те же эмоции по нику (в нижнем регистре): на серверах в offline-режиме UUID сущности не равен UUID аккаунта, а ник совпадает. */
+    private final Map<String, Remote> remotesByName = new ConcurrentHashMap<>();
 
     public EmotesModule() {
         super("emotes", "Emotes", "player");
@@ -163,6 +165,7 @@ public final class EmotesModule extends Module {
     public void onDisable() {
         stop();
         remotes.clear();
+        remotesByName.clear();
     }
 
     @Override
@@ -196,6 +199,7 @@ public final class EmotesModule extends Module {
         } else {
             if (!showOthers.value) return null;
             Remote r = remotes.get(p.getUuid());
+            if (r == null) r = remotesByName.get(p.getName().getString().toLowerCase(java.util.Locale.ROOT));
             if (r == null) return null;
             clip = EmoteClip.get(r.id());
             start = r.start();
@@ -225,22 +229,34 @@ public final class EmotesModule extends Module {
     public void onSync(JsonArray arr) {
         long now = System.currentTimeMillis();
         Set<UUID> seen = new HashSet<>();
+        Set<String> seenNames = new HashSet<>();
         for (JsonElement el : arr) {
             if (!el.isJsonObject()) continue;
             try {
                 JsonObject o = el.getAsJsonObject();
                 UUID id = UUID.fromString(o.get("uuid").getAsString());
+                String name = o.has("name") ? o.get("name").getAsString().toLowerCase(java.util.Locale.ROOT) : null;
                 String eid = o.get("id").getAsString();
                 int seq = o.get("seq").getAsInt();
                 long age = Math.max(0L, Math.min(600_000L, o.get("age").getAsLong()));
                 seen.add(id);
                 Remote old = remotes.get(id);
-                if (old != null && old.id().equals(eid) && old.seq() == seq) continue;      // та же эмоция: не перезапускаем
-                remotes.put(id, new Remote(eid, seq, now - age));
+                Remote r;
+                if (old != null && old.id().equals(eid) && old.seq() == seq) {
+                    r = old;                                                                 // та же эмоция: не перезапускаем
+                } else {
+                    r = new Remote(eid, seq, now - age);
+                    remotes.put(id, r);
+                }
+                if (name != null && !name.isEmpty()) {
+                    seenNames.add(name);
+                    remotesByName.put(name, r);
+                }
             } catch (RuntimeException ignored) {
                 // кривая запись пропускается
             }
         }
         remotes.keySet().removeIf(u -> !seen.contains(u));
+        remotesByName.keySet().removeIf(n -> !seenNames.contains(n));
     }
 }

@@ -565,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
                     EMOTERS.pop(p["uuid"], None)
                     continue
                 if p["uuid"] != uid and net_key(p["server"]) == net and len(emotes) < 100:
-                    emotes.append({"uuid": p["uuid"], "id": e["id"], "seq": e["seq"],
+                    emotes.append({"uuid": p["uuid"], "name": p["name"], "id": e["id"], "seq": e["seq"],
                                    "age": int(e["age"] + (now - p["ts"]) * 1000)})
         self._send(200, {"friends": friends, "requests": requests, "marks": marks, "notices": notices, "chat": chat, "emotes": emotes})
 
