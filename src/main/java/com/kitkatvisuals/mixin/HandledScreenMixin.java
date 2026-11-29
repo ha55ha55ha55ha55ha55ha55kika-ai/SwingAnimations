@@ -102,6 +102,32 @@ public abstract class HandledScreenMixin {
         if (m != null) {
             m.lastSlot = null;
             m.dragItem = null;
+            m.stopHold();
+        }
+    }
+
+    /** ItemScroller: Shift + ЛКМ на слоте запускает непрерывный перенос, пока кнопка зажата. */
+    @Inject(method = "mouseClicked(DDI)Z", at = @At("HEAD"), require = 0)
+    private void swa$holdStart(double mx, double my, int button, CallbackInfoReturnable<Boolean> cir) {
+        try {
+            ItemScrollerModule m = ModuleManager.itemScroller;
+            if (m == null || !m.isEnabled() || button != 0 || (Object) this instanceof CreativeInventoryScreen) return;
+            if (!Screen.hasShiftDown() || Screen.hasControlDown()) return;
+            Slot s = getSlotAt(mx, my);
+            if (s != null) m.startHold((HandledScreen<?>) (Object) this, s);
+        } catch (Throwable ignored) {
+            // не критично
+        }
+    }
+
+    /** ItemScroller: каждый кадр продолжает перенос, пока зажаты Shift и ЛКМ. */
+    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"), require = 0)
+    private void swa$holdTick(DrawContext ctx, int mx, int my, float delta, CallbackInfo ci) {
+        try {
+            ItemScrollerModule m = ModuleManager.itemScroller;
+            if (m != null) m.tickHold((HandledScreen<?>) (Object) this);
+        } catch (Throwable ignored) {
+            // не критично
         }
     }
 

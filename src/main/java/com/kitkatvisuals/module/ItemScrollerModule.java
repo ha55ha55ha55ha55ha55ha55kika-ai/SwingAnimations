@@ -4,12 +4,17 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * ItemScroller. Всё работает на обычных кликах по слотам (то же, что делает игрок мышью), поэтому
@@ -18,7 +23,8 @@ import net.minecraft.screen.slot.SlotActionType;
  * <ul>
  *   <li>Колесо над слотом: вверх переносит 1 предмет в другой инвентарь, вниз подтягивает 1 такой же
  *       из другого инвентаря. С Shift переносится весь стак.</li>
- *   <li>Shift + ЛКМ и проводка по слотам: быстро переносит стаки.</li>
+ *   <li>Shift + ЛКМ и проводка по слотам: быстро переносит стаки. Если кнопку держать, перенос идёт сам
+ *       (слот за слотом, с задержкой Delay), пока всё не перенесено, не кончилось место или кнопка не отпущена.</li>
  *   <li>Ctrl + Shift + ЛКМ: переносит все одинаковые предметы из этого инвентаря. Проводка с Ctrl
  *       переносит только предметы того же вида, что и первый слот.</li>
  *   <li>Ctrl + Shift + Q (клавиша выброса): выбрасывает все одинаковые предметы из этого инвентаря.</li>
@@ -40,6 +46,15 @@ public final class ItemScrollerModule extends Module {
     public Item dragItem;
     private long scrollTime;
 
+    // удержание Shift + ЛКМ: непрерывный перенос
+    private static final int MAX_PER_FRAME = 40;
+    private boolean holding;
+    private int holdSyncId, holdSide;
+    private boolean holdHc;
+    private Inventory holdInv;
+    private long holdTime;
+    private final Set<Integer> stuck = new HashSet<>();
+
     public ItemScrollerModule() {
         super("item_scroller", "ItemScroller", "player");
     }
@@ -54,6 +69,71 @@ public final class ItemScrollerModule extends Module {
     public void onDisable() {
         lastSlot = null;
         dragItem = null;
+        stopHold();
+    }
+
+    // ---------------- удержание: переносить, пока держишь ----------------
+
+    /** Shift + ЛКМ нажата на слоте: запоминаем инвентарь, из которого переносим (первый стак перенесёт сама игра). */
+    public void startHold(HandledScreen<?> screen, Slot s) {
+        stopHold();
+        ScreenHandler h = screen.getScreenHandler();
+        boolean hc = hasContainer(h);
+        int sd = side(s, hc);
+        if (sd < 0 || !s.hasStack() || locked(s)) return;
+        holding = true;
+        holdSyncId = h.syncId;
+        holdSide = sd;
+        holdHc = hc;
+        holdInv = s.inventory;
+        holdTime = System.currentTimeMillis();
+    }
+
+    public void stopHold() {
+        holding = false;
+        holdInv = null;
+        stuck.clear();
+    }
+
+    /** Вызывается каждый кадр: пока Shift и ЛКМ зажаты, переносит следующие стаки из того же инвентаря. */
+    public void tickHold(HandledScreen<?> screen) {
+        if (!holding) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!isEnabled() || mc.player == null
+                || GLFW.glfwGetMouseButton(mc.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS
+                || !Screen.hasShiftDown()) {
+            stopHold();
+            return;
+        }
+        ScreenHandler h = screen.getScreenHandler();
+        if (h.syncId != holdSyncId) {
+            stopHold();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long elapsed = now - holdTime;
+        long d = delayMs();
+        if (elapsed < d) return;
+        holdTime = now;
+        // сколько стаков набежало за прошедшее время (кадр дольше задержки: догоняем), максимум 40 за кадр;
+        // при задержке 0 переносим сразу до 40 стаков за кадр
+        int n = d <= 0 ? MAX_PER_FRAME : (int) Math.max(1, Math.min(MAX_PER_FRAME, elapsed / d));
+        for (int k = 0; k < n; k++) if (!moveNextHeld(h)) break;
+    }
+
+    /** Переносит следующий непустой слот; слоты, из которых ничего не ушло (нет места), больше не трогаем. */
+    private boolean moveNextHeld(ScreenHandler h) {
+        for (Slot s : h.slots) {
+            if (s.inventory != holdInv || side(s, holdHc) != holdSide || locked(s) || !s.hasStack() || stuck.contains(s.id)) continue;
+            ItemStack before = s.getStack().copy();
+            click(h, s, 0, SlotActionType.QUICK_MOVE);
+            ItemStack after = s.getStack();
+            if (!after.isEmpty() && after.getCount() >= before.getCount() && ItemStack.areItemsAndComponentsEqual(after, before)) {
+                stuck.add(s.id);
+            }
+            return true;
+        }
+        return false;
     }
 
     // ---------------- группы слотов ----------------

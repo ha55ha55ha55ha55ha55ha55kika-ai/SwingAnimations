@@ -115,8 +115,8 @@ public final class WardrobeScreen extends Screen {
         // превью
         Ui.rect(ctx, vx, vy, vw, vh, 8, Ui.BG);
         Ui.outline(ctx, vx, vy, vw, vh, 8, Ui.OUTLINE);
-        drawPreview(ctx);
         Hud.text(ctx, "Тяните, чтобы вращать. Колёсико: масштаб", vx + 8, vy + vh - 14, Ui.TEXT_DIM);
+        drawPreview(ctx);
 
         // правая панель
         Ui.rect(ctx, px, py, pw, ph, 8, Ui.BG);
@@ -162,7 +162,7 @@ public final class WardrobeScreen extends Screen {
         Hud.text(ctx, label, x + (btnW - Hud.w(label)) / 2, y + (BTN_H - 8) / 2, Ui.TEXT);
     }
 
-    /** 3D-превью: скин + надетая косметика, без освещения (слой «emissive»), порядок отрисовки по глубине. */
+    /** 3D-превью: скин + надетая косметика, слой GUI без освещения и тумана, порядок отрисовки по глубине. */
     private void drawPreview(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null) return;
@@ -194,7 +194,7 @@ public final class WardrobeScreen extends Screen {
         System.arraycopy(base, 0, body, 0, base.length);
         System.arraycopy(outer, 0, body, base.length, outer.length);
         groups.add(new Group(CosmeticMesh.center(m, body, 0, 0, 0, 1f, 0, 0, 0)[2], () ->
-                CosmeticMesh.emit(vcp.getBuffer(RenderLayer.getEntityTranslucentEmissive(skinTex)), m, body, 0, 0, 0, 1f, 0, 0, 0, FULL_LIGHT, true, true)));
+                CosmeticMesh.emitGui(vcp.getBuffer(RenderLayer.getGuiTextured(skinTex)), m, body, 0, 0, 0, 1f, 0, 0, 0)));
         float animT = (System.currentTimeMillis() % 3_600_000L) / 1000f;
         for (CosmeticModel cm : items) {
             CosmeticState st = module.state(cm);
@@ -202,8 +202,8 @@ public final class WardrobeScreen extends Screen {
             float[] q = cm.animated() ? cm.poseCopy(animT) : cm.quads;      // крылья в превью тоже машут
             float depth = CosmeticMesh.center(m, q, cm.ax, cm.ay, cm.az, st.scale, st.ox, st.oy, st.oz)[2];
             groups.add(new Group(depth, () -> {
-                CosmeticMesh.emit(vcp.getBuffer(RenderLayer.getEntityTranslucentEmissive(cm.texture)), m, q, cm.ax, cm.ay, cm.az,
-                        st.scale, st.ox, st.oy, st.oz, FULL_LIGHT, true, true);
+                CosmeticMesh.emitGui(vcp.getBuffer(RenderLayer.getGuiTextured(cm.texture)), m, q, cm.ax, cm.ay, cm.az,
+                        st.scale, st.ox, st.oy, st.oz);
                 vcp.draw();
             }));
         }
