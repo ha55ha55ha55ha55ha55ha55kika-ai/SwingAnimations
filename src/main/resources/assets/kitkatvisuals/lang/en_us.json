@@ -825,5 +825,7 @@
   "kitkatvisuals.setting.cannon_prediction.xray": "Show through blocks",
   "kitkatvisuals.setting.cannon_prediction.hud": "Info on screen",
   "kitkatvisuals.setting.cannon_prediction.gravity": "Gravity (0 = straight line)",
-  "kitkatvisuals.setting.cannon_prediction.drag": "Air drag (1 = none)"
+  "kitkatvisuals.setting.cannon_prediction.drag": "Air drag (1 = none)",
+  "kitkatvisuals.setting.breasts.clip": "Don't poke through the back",
+  "kitkatvisuals.setting.breasts.preset": "Size preset"
 }

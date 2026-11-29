@@ -1021,5 +1021,7 @@
   "kitkatvisuals.setting.cannon_prediction.xray": "Показывать сквозь блоки",
   "kitkatvisuals.setting.cannon_prediction.hud": "Информация на экране",
   "kitkatvisuals.setting.cannon_prediction.gravity": "Гравитация (0 = прямая)",
-  "kitkatvisuals.setting.cannon_prediction.drag": "Сопротивление воздуха (1 = нет)"
+  "kitkatvisuals.setting.cannon_prediction.drag": "Сопротивление воздуха (1 = нет)",
+  "kitkatvisuals.setting.breasts.clip": "Не торчать сквозь спину",
+  "kitkatvisuals.setting.breasts.preset": "Шаблон размера"
 }

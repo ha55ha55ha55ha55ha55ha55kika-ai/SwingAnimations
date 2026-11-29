@@ -27,6 +27,10 @@ import java.util.UUID;
  * другим игрокам с модом, и они видят её, если у них включено «Show on other Visual users». Отключить отправку: «Share».
  */
 public final class BreastsModule extends Module {
+    // --- шаблон размера (1..6): один выбор выставляет размер, форму и физику ---
+    private final Setting.Mode preset = add(new Setting.Mode("preset", "Size preset", "Custom", "1", "2", "3", "4", "5", "6"));
+    /** Скрытая настройка: какой шаблон уже применён (чтобы не затирать ручные значения при каждом запуске). */
+    private final Setting.Str presetApplied = add(new Setting.Str("preset_applied", "Preset applied", "Custom"));
     // --- размер и форма ---
     private final Setting.Num size = add(new Setting.Num("size", "Bust size", 0.6f, 0f, 1.5f, 0.01f));
     private final Setting.Num scale = add(new Setting.Num("scale", "Scale", 1f, 0.5f, 3f, 0.05f));
@@ -53,7 +57,38 @@ public final class BreastsModule extends Module {
     private final Setting.Bool jacket = add(new Setting.Bool("jacket", "Clothing layer", true));
     private final Setting.Bool share = add(new Setting.Bool("share", "Share with other Visual users", true));
     private final Setting.Bool showOthers = add(new Setting.Bool("show_others", "Show on other Visual users", true));
+    private final Setting.Bool clip = add(new Setting.Bool("clip", "Don't poke through the back", true));
     private final Setting.Bool showInArmor = add(new Setting.Bool("show_in_armor", "Show over chestplate", false));
+
+    /** Шаблоны размеров 1..6: {size, scale, width, height, depth, cleavage, sag, tilt, bounce, floppiness}. Смещения не трогаем. */
+    private static final float[][] PRESETS = {
+            {0.30f, 0.85f, 0.95f, 0.90f, 0.80f, 0.00f, 0.00f, 0f, 0.20f, 0.60f},
+            {0.45f, 0.95f, 1.00f, 0.95f, 0.90f, 0.02f, 0.00f, 0f, 0.27f, 0.65f},
+            {0.60f, 1.00f, 1.00f, 1.00f, 1.00f, 0.03f, 0.05f, 0f, 0.333f, 0.75f},
+            {0.75f, 1.10f, 1.05f, 1.05f, 1.10f, 0.04f, 0.10f, 0f, 0.40f, 0.80f},
+            {0.90f, 1.20f, 1.10f, 1.10f, 1.20f, 0.05f, 0.15f, 0f, 0.48f, 0.85f},
+            {1.10f, 1.30f, 1.15f, 1.20f, 1.30f, 0.06f, 0.20f, 0f, 0.55f, 0.90f},
+    };
+
+    /** Если выбран новый шаблон, выставляет все значения. Выбор «Custom» ничего не меняет. */
+    private void applyPreset() {
+        String cur = preset.get();
+        if (cur.equals(presetApplied.value)) return;
+        presetApplied.value = cur;
+        int i = preset.index - 1;
+        if (i < 0 || i >= PRESETS.length) return;
+        float[] v = PRESETS[i];
+        size.set(v[0]);
+        scale.set(v[1]);
+        width.set(v[2]);
+        height.set(v[3]);
+        depth.set(v[4]);
+        cleavage.set(v[5]);
+        sag.set(v[6]);
+        tilt.set(v[7]);
+        bounce.set(v[8]);
+        floppiness.set(v[9]);
+    }
 
     private final Map<Integer, BreastPhysics> states = new HashMap<>();
     private final Map<UUID, Cached> remote = new HashMap<>();
@@ -152,6 +187,7 @@ public final class BreastsModule extends Module {
     /** Считает физику и собирает снимок для кадра. null = груди нет (модуль выключен, чужой игрок, нагрудник...). */
     public BreastRenderData snapshot(AbstractClientPlayerEntity p, PlayerEntityRenderState state, float tickDelta) {
         if (!isEnabled()) return null;
+        applyPreset();
         MinecraftClient mc = MinecraftClient.getInstance();
         float sz = size.value;
         float cl = cleavage.value;
@@ -201,6 +237,7 @@ public final class BreastsModule extends Module {
         d.tilt = tl;
         d.sag = sg;
         d.breathAmp = breathAmp.value;
+        d.clip = clip.value;
         d.cleavage = cl;
         d.offX = ox;
         d.offY = oy;
@@ -215,6 +252,7 @@ public final class BreastsModule extends Module {
 
     @Override
     public void tick(MinecraftClient mc) {
+        applyPreset();
         if (mc.world != lastWorld) {
             states.clear();
             remote.clear();

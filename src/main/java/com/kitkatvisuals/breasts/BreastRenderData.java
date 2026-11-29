@@ -15,4 +15,5 @@ public final class BreastRenderData {
     public float tilt;          // доп. угол наклона, градусы
     public float sag;           // 0..1: обвисание (уменьшает подъём)
     public float breathAmp = 1f;
+    public boolean clip = true; // не давать груди торчать сквозь спину тела
 }

@@ -11,7 +11,9 @@ import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.RotationAxis;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Слой рендера груди поверх модели игрока. Трансформации повторяют GenderLayer из Female Gender Mod
@@ -23,6 +25,10 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
     private final BreastBox rBreast = new BreastBox(false, false);
     private final BreastBox lWear = new BreastBox(true, true);
     private final BreastBox rWear = new BreastBox(false, true);
+    /** Задняя плоскость тела: z = +2 px (в локальных координатах тела, +z = назад). Берём с запасом, чтобы не мерцало. */
+    private static final float BACK_LIMIT = 2f / 16f - 0.006f;
+    private final MatrixStack scratch = new MatrixStack();
+    private final Vector3f tmp = new Vector3f();
 
     public BreastFeatureRenderer(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> ctx) {
         super(ctx);
@@ -50,7 +56,8 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
             boolean left = s == 0;
             matrices.push();
             try {
-                transform(matrices, d, left, bSize, breastSize, zOffset, outward);
+                float depthMul = fitDepth(d, left, bSize, breastSize, zOffset, outward);
+                transform(matrices, d, left, bSize, breastSize, zOffset, outward, depthMul);
                 (left ? lBreast : rBreast).render(matrices.peek(), vc, light, overlay, 0xFFFFFFFF);
                 if (d.jacket && getContextModel().jacket.visible) {
                     matrices.translate(0f, 0f, -0.015f);
@@ -64,11 +71,16 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
     }
 
     private void transform(MatrixStack m, BreastRenderData d, boolean left, float bSize, float breastSize,
-                           float zOffset, int outward) {
+                           float zOffset, int outward, float depthMul) {
         PlayerEntityModel model = getContextModel();
         model.getRootPart().rotate(m);
         model.body.rotate(m);
+        local(m, d, left, bSize, breastSize, zOffset, outward, depthMul);
+    }
 
+    /** Всё, что после поворота тела: система координат тела (начало в его опорной точке). */
+    private void local(MatrixStack m, BreastRenderData d, boolean left, float bSize, float breastSize,
+                       float zOffset, int outward, float depthMul) {
         float sign = left ? 1f : -1f;
         float offX = Math.round(d.offX * 10f) / 10f;
         float offY = -Math.round(d.offY * 10f) / 10f;
@@ -100,6 +112,45 @@ public final class BreastFeatureRenderer extends FeatureRenderer<PlayerEntityRen
         m.multiply(q);
         // масштаб формы; очень большой размер ещё и увеличивает саму грудь. Точка масштабирования: верх у центра груди
         float k = d.scale * (1f + Math.max(0f, bSize - 0.8f) * 0.75f);
-        m.scale(0.9995f * k * d.width, k * d.height, k * d.depth); // 0.9995 против z-fighting
+        m.scale(0.9995f * k * d.width, k * d.height, k * d.depth * depthMul); // 0.9995 против z-fighting
+    }
+
+    /**
+     * Множитель глубины (0.05..1), при котором задняя грань груди не выходит за спину тела.
+     * Передняя грань остаётся на месте, назад сжимается только глубина: грудь не торчит сквозь скин со спины.
+     */
+    private float fitDepth(BreastRenderData d, boolean left, float bSize, float breastSize, float zOffset, int outward) {
+        if (!d.clip) return 1f;
+        if (backZ(d, left, bSize, breastSize, zOffset, outward, 1f) <= BACK_LIMIT) return 1f;
+        float lo = 0.05f, hi = 1f;
+        if (backZ(d, left, bSize, breastSize, zOffset, outward, lo) > BACK_LIMIT) return lo;
+        for (int i = 0; i < 8; i++) {
+            float mid = (lo + hi) * 0.5f;
+            if (backZ(d, left, bSize, breastSize, zOffset, outward, mid) <= BACK_LIMIT) lo = mid; else hi = mid;
+        }
+        return lo;
+    }
+
+    /** Самая задняя точка коробки груди в координатах тела (с учётом поворотов, физики и масштаба). */
+    private float backZ(BreastRenderData d, boolean left, float bSize, float breastSize, float zOffset, int outward, float depthMul) {
+        scratch.push();
+        try {
+            local(scratch, d, left, bSize, breastSize, zOffset, outward, depthMul);
+            Matrix4f mat = scratch.peek().getPositionMatrix();
+            float x0 = left ? -4f : 0f, x1 = x0 + 4f;
+            float max = -Float.MAX_VALUE;
+            for (int ix = 0; ix < 2; ix++) {
+                for (int iy = 0; iy < 2; iy++) {
+                    for (int iz = 0; iz < 2; iz++) {
+                        tmp.set((ix == 0 ? x0 : x1) / 16f, (iy == 0 ? 0f : 5f) / 16f, (iz == 0 ? 0f : 3f) / 16f);
+                        mat.transformPosition(tmp);
+                        if (tmp.z > max) max = tmp.z;
+                    }
+                }
+            }
+            return max;
+        } finally {
+            scratch.pop();
+        }
     }
 }
