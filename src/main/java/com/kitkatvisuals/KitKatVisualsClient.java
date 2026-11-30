@@ -28,6 +28,8 @@ public final class KitKatVisualsClient implements ClientModInitializer {
         com.kitkatvisuals.gui.MenuSwitch.init();
         com.kitkatvisuals.gui.Tutorial.init();
         com.kitkatvisuals.fun.FunGame.init();
+        com.kitkatvisuals.fun.Titles.init();
+        com.kitkatvisuals.link.TitleRelay.init();
         com.kitkatvisuals.fun.DebuffTrial.init();
         com.kitkatvisuals.fun.ItemDump.init();
         com.kitkatvisuals.update.Updater.init();

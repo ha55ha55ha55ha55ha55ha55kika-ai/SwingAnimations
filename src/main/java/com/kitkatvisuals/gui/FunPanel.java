@@ -6,6 +6,8 @@ import com.kitkatvisuals.fun.FunStats;
 import com.kitkatvisuals.fun.GuessGame;
 import com.kitkatvisuals.fun.ItemDump;
 import com.kitkatvisuals.fun.MagicBall;
+import com.kitkatvisuals.fun.Titles;
+import com.kitkatvisuals.link.TitleRelay;
 import com.kitkatvisuals.render.Batch;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -23,9 +25,11 @@ import java.util.List;
  * весь вывод только в панели. Логика каждой игры живёт в своём классе пакета fun, здесь только отрисовка.
  */
 public final class FunPanel {
-    private enum Page { ROULETTE, BALL, DEBUFF, GUESS, STATS }
+    private enum Page { CASE, ROULETTE, BALL, DEBUFF, GUESS, STATS, ADMIN }
 
     private static Page page = Page.ROULETTE;
+    /** Вкладка «Кейс» открывается сама один раз за игру, когда впервые появляется (сервер с holyworld). */
+    private static boolean caseAutoOpened;
 
     private static final int C_RED = 0xFFE23B4E;
     private static final int C_GREEN = 0xFF2FD07A;
@@ -48,14 +52,23 @@ public final class FunPanel {
 
     public void render(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int rgb) {
         hits.clear();
+        boolean caseOn = Titles.available();
+        if (caseOn && !caseAutoOpened) {
+            caseAutoOpened = true;
+            page = Page.CASE;
+        }
+        if (!caseOn && page == Page.CASE) page = Page.ROULETTE;
+        if (page == Page.ADMIN && !TitleRelay.isAdmin()) page = caseOn ? Page.CASE : Page.ROULETTE;
         int cy = drawSubTabs(ctx, x, y, w, mx, my, rgb);
         int ch = h - (cy - y);
         switch (page) {
+            case CASE -> renderCase(ctx, x, cy, w, ch, mx, my, rgb);
             case ROULETTE -> renderRoulette(ctx, x, cy, w, ch, mx, my, rgb);
             case BALL -> renderBall(ctx, x, cy, w, ch, mx, my, rgb);
             case DEBUFF -> renderDebuff(ctx, x, cy, w, ch, mx, my, rgb);
             case GUESS -> renderGuess(ctx, x, cy, w, ch, mx, my, rgb);
             case STATS -> renderStats(ctx, x, cy, w, ch);
+            case ADMIN -> renderAdmin(ctx, x, cy, w, ch, mx, my, rgb);
         }
     }
 
@@ -73,22 +86,189 @@ public final class FunPanel {
     }
 
     private int drawSubTabs(DrawContext ctx, int x, int y, int w, int mx, int my, int rgb) {
-        Page[] pages = Page.values();
-        String[] keys = {"tab.roulette", "tab.ball", "tab.debuff", "tab.guess", "tab.stats"};
-        String[] fallback = {"Roulette", "8-Ball", "Trial", "Guess", "Stats"};
+        String[] keys = {"tab.case", "tab.roulette", "tab.ball", "tab.debuff", "tab.guess", "tab.stats", "tab.admin"};
+        String[] fallback = {"Case", "Roulette", "8-Ball", "Trial", "Guess", "Stats", "Admin"};
+        List<Page> pages = new ArrayList<>();
+        for (Page p : Page.values()) {
+            if (p == Page.CASE && !Titles.available()) continue; // кейс только на серверах с holyworld
+            if (p == Page.ADMIN && !TitleRelay.isAdmin()) continue; // админ-вкладка только с принятым реле ключом
+            pages.add(p);
+        }
         int gap = 4;
-        int bw = (w - gap * (pages.length - 1)) / pages.length;
-        for (int i = 0; i < pages.length; i++) {
+        int bw = (w - gap * (pages.size() - 1)) / pages.size();
+        for (int i = 0; i < pages.size(); i++) {
+            Page p = pages.get(i);
             int bx = x + i * (bw + gap);
-            boolean sel = pages[i] == page;
+            boolean sel = p == page;
             boolean hov = !sel && in(mx, my, bx, y, bw, TABH);
             Ui.rect(ctx, bx, y, bw, TABH, 6, sel ? Batch.argb(rgb, 0.34f) : Batch.argb(0xFFFFFF, hov ? 0.12f : 0.06f));
-            Text label = tr(keys[i], fallback[i]);
+            Text label = tr(keys[p.ordinal()], fallback[p.ordinal()]);
             Hud.text(ctx, label, bx + (bw - Hud.w(label)) / 2, y + (TABH - 8) / 2, sel ? Ui.TEXT : Ui.TEXT_DIM);
-            Page p = pages[i];
             hits.add(new Hit(bx, y, bw, TABH, () -> page = p));
         }
         return y + TABH + 6;
+    }
+
+    // ---------------- Админ: выдача титулов ----------------
+
+    private static int adminSel;
+    private static int adminPageNo;
+    private static final int ADMIN_ROWS = 6, ADMIN_ROW_H = 17;
+
+    private void renderAdmin(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int rgb) {
+        List<TitleRelay.Target> targets = TitleRelay.targets();
+        if (targets.isEmpty()) {
+            Hud.text(ctx, tr("admin.none", "No players to choose from."), x + 2, y + 4, Ui.TEXT_DIM);
+            return;
+        }
+        int pages = (targets.size() + ADMIN_ROWS - 1) / ADMIN_ROWS;
+        adminPageNo = Math.max(0, Math.min(adminPageNo, pages - 1));
+        adminSel = Math.max(0, Math.min(adminSel, targets.size() - 1));
+        TitleRelay.Target sel = targets.get(adminSel);
+
+        int lw = Math.max(90, w * 2 / 5);
+        int gap = 6;
+        int rx = x + lw + gap, rw = w - lw - gap;
+
+        Hud.text(ctx, tr("admin.players", "Players"), x + 2, y, Ui.TEXT_DIM);
+        for (int i = 0; i < ADMIN_ROWS; i++) {
+            int idx = adminPageNo * ADMIN_ROWS + i;
+            if (idx >= targets.size()) break;
+            TitleRelay.Target t = targets.get(idx);
+            int ry = y + 12 + i * ADMIN_ROW_H;
+            boolean on = idx == adminSel;
+            boolean hov = in(mx, my, x, ry, lw, ADMIN_ROW_H - 2);
+            Ui.rect(ctx, x, ry, lw, ADMIN_ROW_H - 2, 5, on ? Batch.argb(rgb, 0.34f) : Batch.argb(0xFFFFFF, hov ? 0.14f : 0.06f));
+            String nm = Ui.tr().trimToWidth(t.name(), lw - 10);
+            Hud.text(ctx, nm, x + 5, ry + 4, on ? Ui.TEXT : Ui.TEXT_DIM);
+            hits.add(new Hit(x, ry, lw, ADMIN_ROW_H - 2, () -> adminSel = idx));
+        }
+        if (pages > 1) {
+            int py = y + 12 + ADMIN_ROWS * ADMIN_ROW_H + 2;
+            int bw = 24;
+            Ui.rect(ctx, x, py, bw, 14, 5, Batch.argb(0xFFFFFF, in(mx, my, x, py, bw, 14) ? 0.16f : 0.08f));
+            Hud.text(ctx, "<", x + 9, py + 3, Ui.TEXT);
+            hits.add(new Hit(x, py, bw, 14, () -> adminPageNo = Math.max(0, adminPageNo - 1)));
+            String pg = (adminPageNo + 1) + "/" + pages;
+            Hud.text(ctx, pg, x + bw + (lw - 2 * bw - Hud.w(pg)) / 2, py + 3, Ui.TEXT_DIM);
+            int nx = x + lw - bw;
+            Ui.rect(ctx, nx, py, bw, 14, 5, Batch.argb(0xFFFFFF, in(mx, my, nx, py, bw, 14) ? 0.16f : 0.08f));
+            Hud.text(ctx, ">", nx + 9, py + 3, Ui.TEXT);
+            hits.add(new Hit(nx, py, bw, 14, () -> adminPageNo = Math.min(pages - 1, adminPageNo + 1)));
+        }
+
+        Text head = tr("admin.titles_for", "Titles for %s", sel.name());
+        Hud.text(ctx, Ui.tr().trimToWidth(head.getString(), rw - 4), rx + 2, y, Ui.TEXT_DIM);
+        for (int i = 0; i < Titles.ALL.size(); i++) {
+            Titles.Def d = Titles.ALL.get(i);
+            int ry = y + 12 + i * ADMIN_ROW_H;
+            boolean has = TitleRelay.has(sel.name(), d.id());
+            boolean hov = in(mx, my, rx, ry, rw, ADMIN_ROW_H - 2);
+            Ui.rect(ctx, rx, ry, rw, ADMIN_ROW_H - 2, 5, has ? Batch.argb(0x2FD07A, hov ? 0.30f : 0.20f) : Batch.argb(0xFFFFFF, hov ? 0.14f : 0.06f));
+            Hud.text(ctx, d.text(), rx + 6, ry + 4, 0xFFFFFFFF);
+            Text mark = has ? tr("admin.given", "given") : tr("admin.give", "give");
+            Hud.textRight(ctx, mark, rx + rw - 6, ry + 4, has ? C_GREEN : Ui.TEXT_DIM);
+            hits.add(new Hit(rx, ry, rw, ADMIN_ROW_H - 2, () -> TitleRelay.grant(sel.name(), sel.id(), d.id(), !has)));
+        }
+        String st = TitleRelay.status;
+        if (!st.isEmpty()) {
+            int sy = y + 12 + ADMIN_ROWS * ADMIN_ROW_H + 22;
+            Hud.text(ctx, Ui.tr().trimToWidth(st, w - 4), x + 2, sy, TitleRelay.statusOk ? C_GREEN : C_RED);
+        }
+    }
+
+    // ---------------- Кейс с титулами ----------------
+
+    private void renderCase(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int rgb) {
+        int info = 20, strip = 40, btn = 24, chances = 3 * 12, stat = 20;
+        int total = info + 6 + strip + 6 + btn + 5 + stat + 6 + chances;
+        int top = y + Math.max(0, (h - total) / 3);
+
+        // верхняя строка: цена и сколько титулов собрано
+        Text price = tr("case.price", "Price: %s", Titles.PAY_AMOUNT);
+        int pw = Hud.w(price) + 16;
+        Ui.rect(ctx, x, top, pw, 20, 6, Batch.argb(0xFFD54F, 0.16f));
+        Hud.text(ctx, price, x + 8, top + 6, 0xFFFFD54F);
+        Text have = tr("case.have", "Titles: %s/%s", Titles.ownedCount(), Titles.ALL.size());
+        Hud.textRight(ctx, have, x + w - 2, top + 6, Ui.TEXT_DIM);
+
+        // лента
+        int sy = top + info + 6;
+        drawCaseStrip(ctx, x, sy, w);
+
+        // кнопка
+        int by = sy + strip + 6;
+        Titles.Phase ph = Titles.phase;
+        boolean locked = ph != Titles.Phase.IDLE;
+        boolean hov = !locked && in(mx, my, x, by, w, btn);
+        Text label;
+        if (ph == Titles.Phase.PAYING) label = tr("case.paying_btn", "Paying...");
+        else if (ph == Titles.Phase.SPINNING) label = tr("case.spinning", "Opening...");
+        else label = tr("case.open", "OPEN CASE (%s)", Titles.PAY_AMOUNT);
+        if (locked) {
+            Ui.rect(ctx, x, by, w, btn, 7, Batch.argb(0xFFFFFF, 0.06f));
+        } else {
+            Ui.rect(ctx, x, by, w, btn, 7, Batch.argb(rgb, hov ? 0.56f : 0.38f));
+            Ui.outline(ctx, x, by, w, btn, 7, Batch.argb(rgb, hov ? 0.9f : 0.5f));
+            hits.add(new Hit(x, by, w, btn, Titles::open));
+        }
+        Hud.text(ctx, label, x + (w - Hud.w(label)) / 2, by + (btn - 8) / 2, locked ? Ui.TEXT_DIM : Ui.TEXT);
+
+        // статус
+        Text st = Titles.status != null ? Titles.status
+                : tr("case.hint", "Pay %s to %s: a random title drops. Others with the mod see it next to your nick.", Titles.PAY_AMOUNT, Titles.PAY_TARGET);
+        int stColor = Titles.status != null ? Titles.statusColor : Ui.TEXT_DIM;
+        List<OrderedText> lines = Ui.tr().wrapLines(Hud.t(st), w);
+        int ly = by + btn + 5;
+        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            ctx.drawText(Ui.tr(), lines.get(i), x + 2, ly + i * 10, stColor, false);
+        }
+
+        // шансы
+        int cy = ly + stat + 6;
+        int colW = w / 2;
+        int tw = Titles.totalWeight();
+        for (int i = 0; i < Titles.ALL.size(); i++) {
+            Titles.Def d = Titles.ALL.get(i);
+            int cx = x + (i % 2) * colW;
+            int rowY = cy + (i / 2) * 12;
+            boolean own = Titles.owns(d.id());
+            Hud.text(ctx, d.text(), cx + 2, rowY, 0xFFFFFFFF);
+            String pct = Math.round(d.weight() * 100f / tw) + "%";
+            int nameW = Hud.w(d.text());
+            Hud.text(ctx, pct, cx + 2 + nameW + 6, rowY, own ? C_GREEN : Ui.TEXT_DIM);
+        }
+    }
+
+    private void drawCaseStrip(DrawContext ctx, int x, int y, int w) {
+        Ui.rect(ctx, x, y, w, 40, 8, 0x99000000);
+        Ui.outline(ctx, x, y, w, 40, 8, Ui.OUTLINE);
+
+        int vx = x + 3, vw = w - 6;
+        int cx = x + w / 2;
+        float p = Titles.pointer();
+        Titles.Def[] strip = Titles.strip;
+        int first = Math.max(0, (int) Math.floor((p - (cx - vx)) / Titles.PITCH) - 1);
+        int last = Math.min(strip.length - 1, (int) Math.ceil((p + (vx + vw - cx)) / Titles.PITCH) + 1);
+        int under = (int) Math.floor(p / Titles.PITCH);
+
+        ctx.enableScissor(vx, y + 2, vx + vw, y + 38);
+        for (int k = first; k <= last; k++) {
+            int tx = Math.round(cx + k * Titles.PITCH + (Titles.PITCH - Titles.TILE) / 2f - p);
+            Ui.rect(ctx, tx, y + 4, Titles.TILE, 32, 5, Batch.argb(0xFFFFFF, 0.08f));
+            Text name = strip[k].text();
+            Hud.text(ctx, name, tx + (Titles.TILE - Hud.w(name)) / 2, y + 16, 0xFFFFFFFF);
+            if (Titles.phase == Titles.Phase.IDLE && k == under) Ui.outline(ctx, tx - 1, y + 3, Titles.TILE + 2, 34, 5, 0xCCFFFFFF);
+        }
+        for (int i = 0; i < 6; i++) { // затемнение по краям
+            int a = 0x78 * (5 - i) / 5;
+            ctx.fill(vx + i * 4, y + 2, vx + i * 4 + 4, y + 38, a << 24);
+            ctx.fill(vx + vw - i * 4 - 4, y + 2, vx + vw - i * 4, y + 38, a << 24);
+        }
+        ctx.fill(cx - 1, y + 1, cx + 1, y + 39, 0xFFFFFFFF); // указатель
+        ctx.fill(cx - 4, y + 1, cx + 4, y + 3, 0xFFFFFFFF);
+        ctx.fill(cx - 4, y + 37, cx + 4, y + 39, 0xFFFFFFFF);
+        ctx.disableScissor();
     }
 
     // ---------------- Рулетка ----------------

@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** ClientLink: значок логотипа перед ником над головой игрока с нашим клиентом. */
+/** ClientLink: значок логотипа перед ником и титул справа от ника над головой игрока с нашим клиентом. */
 @Mixin(PlayerEntity.class)
 public abstract class PlayerDisplayNameMixin {
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true, require = 0)
@@ -19,8 +19,21 @@ public abstract class PlayerDisplayNameMixin {
             PlayerEntity self = (PlayerEntity) (Object) this;
             if (!self.getWorld().isClient) return;
             ClientLinkModule m = ModuleManager.clientLink;
-            if (m == null || !m.isEnabled() || !m.badgeName()) return;
-            if (ClientLink.isLinked(self.getUuid())) cir.setReturnValue(ClientLink.withBadge(cir.getReturnValue()));
+            if (m == null || !m.isEnabled()) return;
+            Text r = cir.getReturnValue();
+            boolean changed = false;
+            if (m.showTitles()) {
+                Text t = ClientLink.withTitle(r, self.getUuid());
+                if (t != r) {
+                    r = t;
+                    changed = true;
+                }
+            }
+            if (m.badgeName() && ClientLink.isLinked(self.getUuid())) {
+                r = ClientLink.withBadge(r);
+                changed = true;
+            }
+            if (changed) cir.setReturnValue(r);
         } catch (Throwable ignored) {
             // косметика: при сбое остаётся обычный ник
         }

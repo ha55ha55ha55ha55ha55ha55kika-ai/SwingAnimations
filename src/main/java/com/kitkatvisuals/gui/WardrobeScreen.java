@@ -4,6 +4,7 @@ import com.kitkatvisuals.cosmetics.CosmeticMesh;
 import com.kitkatvisuals.cosmetics.CosmeticModel;
 import com.kitkatvisuals.cosmetics.CosmeticState;
 import com.kitkatvisuals.cosmetics.SkinMesh;
+import com.kitkatvisuals.fun.Titles;
 import com.kitkatvisuals.module.CosmeticsModule;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -41,6 +42,8 @@ public final class WardrobeScreen extends Screen {
     private boolean dragPreview;
     private int dragSlider = -1;
     private int sel;
+    /** Открыта вкладка «Титулы» (иначе обычные предметы). */
+    private boolean titlesTab;
 
     private int vx, vy, vw, vh;
     private int px, py, pw, ph;
@@ -123,36 +126,88 @@ public final class WardrobeScreen extends Screen {
         Ui.outline(ctx, px, py, pw, ph, 8, Ui.OUTLINE);
         Hud.text(ctx, "Гардероб", px + 12, py + 9, Ui.TEXT);
 
-        for (int i = 0; i < items.size(); i++) {
-            CosmeticModel m = items.get(i);
-            CosmeticState s = module.state(m);
-            int ry = listY + i * (ROW_H + 2);
-            boolean hov = mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H;
-            Ui.rect(ctx, px + 12, ry, pw - 24, ROW_H, 5, hov ? Ui.FIELD_HOVER : Ui.FIELD);
-            Ui.outline(ctx, px + 12, ry, pw - 24, ROW_H, 5, i == sel ? Ui.ACCENT_LINE : Ui.OUTLINE);
-            int bx = px + 19, by = ry + (ROW_H - 10) / 2;
-            Ui.outline(ctx, bx, by, 10, 10, 2, s.equipped ? Ui.ACCENT : Ui.OUTLINE);
-            if (s.equipped) ctx.fill(bx + 3, by + 3, bx + 7, by + 7, Ui.ACCENT);
-            Hud.text(ctx, m.title(), px + 36, ry + (ROW_H - 8) / 2, s.equipped ? Ui.TEXT : Ui.TEXT_DIM);
+        drawTabs(ctx, mx, my);
+        if (titlesTab) {
+            drawTitles(ctx, mx, my);
+        } else {
+            for (int i = 0; i < items.size(); i++) {
+                CosmeticModel m = items.get(i);
+                CosmeticState s = module.state(m);
+                int ry = listY + i * (ROW_H + 2);
+                boolean hov = mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H;
+                Ui.rect(ctx, px + 12, ry, pw - 24, ROW_H, 5, hov ? Ui.FIELD_HOVER : Ui.FIELD);
+                Ui.outline(ctx, px + 12, ry, pw - 24, ROW_H, 5, i == sel ? Ui.ACCENT_LINE : Ui.OUTLINE);
+                int bx = px + 19, by = ry + (ROW_H - 10) / 2;
+                Ui.outline(ctx, bx, by, 10, 10, 2, s.equipped ? Ui.ACCENT : Ui.OUTLINE);
+                if (s.equipped) ctx.fill(bx + 3, by + 3, bx + 7, by + 7, Ui.ACCENT);
+                Hud.text(ctx, m.title(), px + 36, ry + (ROW_H - 8) / 2, s.equipped ? Ui.TEXT : Ui.TEXT_DIM);
+            }
+
+            CosmeticModel cur = current();
+            if (cur != null) {
+                CosmeticState s = module.state(cur);
+                for (int i = 0; i < 4; i++) {
+                    int sy = slidersY + i * sliderStep;
+                    Hud.text(ctx, SLIDER_LABELS[i], px + 12, sy, Ui.TEXT_DIM);
+                    Hud.textRight(ctx, format(s, i), px + pw - 12, sy, Ui.TEXT);
+                    int bx = px + 12, bw = pw - 24, by = sy + 11;
+                    Ui.rect(ctx, bx, by, bw, 6, 3, Ui.FIELD);
+                    float t = (get(s, i) - SLIDER_MIN[i]) / (SLIDER_MAX[i] - SLIDER_MIN[i]);
+                    int fw = Math.round(bw * MathHelper.clamp(t, 0f, 1f));
+                    if (fw > 0) Ui.rect(ctx, bx, by, Math.max(6, fw), 6, 3, Ui.ACCENT);
+                }
+            }
+
+
         }
 
-        CosmeticModel cur = current();
-        if (cur != null) {
-            CosmeticState s = module.state(cur);
-            for (int i = 0; i < 4; i++) {
-                int sy = slidersY + i * sliderStep;
-                Hud.text(ctx, SLIDER_LABELS[i], px + 12, sy, Ui.TEXT_DIM);
-                Hud.textRight(ctx, format(s, i), px + pw - 12, sy, Ui.TEXT);
-                int bx = px + 12, bw = pw - 24, by = sy + 11;
-                Ui.rect(ctx, bx, by, bw, 6, 3, Ui.FIELD);
-                float t = (get(s, i) - SLIDER_MIN[i]) / (SLIDER_MAX[i] - SLIDER_MIN[i]);
-                int fw = Math.round(bw * MathHelper.clamp(t, 0f, 1f));
-                if (fw > 0) Ui.rect(ctx, bx, by, Math.max(6, fw), 6, 3, Ui.ACCENT);
+        button(ctx, mx, my, px + 12, btnY, titlesTab ? "Снять" : "Сброс");
+        button(ctx, mx, my, px + 12 + btnW + GAP, btnY, "Готово");
+    }
+
+    private static final String[] TAB_LABELS = {"Предметы", "Титулы"};
+
+    private int tabW(int i) { return Hud.w(TAB_LABELS[i]) + 12; }
+
+    private int tabX(int i) {
+        int x1 = px + pw - 12 - tabW(1);
+        return i == 1 ? x1 : x1 - 3 - tabW(0);
+    }
+
+    private void drawTabs(DrawContext ctx, int mx, int my) {
+        for (int i = 0; i < 2; i++) {
+            int x = tabX(i), y = py + 5, w = tabW(i), h = 14;
+            boolean sel = (i == 1) == titlesTab;
+            boolean hov = mx >= x && mx < x + w && my >= y && my < y + h;
+            Ui.rect(ctx, x, y, w, h, 5, sel ? Ui.FIELD_HOVER : (hov ? Ui.FIELD_HOVER : Ui.FIELD));
+            Ui.outline(ctx, x, y, w, h, 5, sel ? Ui.ACCENT_LINE : Ui.OUTLINE);
+            Hud.text(ctx, TAB_LABELS[i], x + 6, y + 3, sel ? Ui.TEXT : Ui.TEXT_DIM);
+        }
+    }
+
+    private void drawTitles(DrawContext ctx, int mx, int my) {
+        Titles.Def eq = Titles.current();
+        for (int i = 0; i < Titles.ALL.size(); i++) {
+            Titles.Def d = Titles.ALL.get(i);
+            boolean own = Titles.owns(d.id());
+            boolean on = eq != null && eq.id().equals(d.id());
+            int ry = listY + i * (ROW_H + 2);
+            boolean hov = own && mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H;
+            Ui.rect(ctx, px + 12, ry, pw - 24, ROW_H, 5, hov ? Ui.FIELD_HOVER : Ui.FIELD);
+            Ui.outline(ctx, px + 12, ry, pw - 24, ROW_H, 5, on ? Ui.ACCENT_LINE : Ui.OUTLINE);
+            int bx = px + 19, by = ry + (ROW_H - 10) / 2;
+            Ui.outline(ctx, bx, by, 10, 10, 2, on ? Ui.ACCENT : Ui.OUTLINE);
+            if (on) ctx.fill(bx + 3, by + 3, bx + 7, by + 7, Ui.ACCENT);
+            if (own) {
+                Hud.text(ctx, d.text(), px + 36, ry + (ROW_H - 8) / 2, 0xFFFFFFFF);
+            } else {
+                Hud.text(ctx, "???", px + 36, ry + (ROW_H - 8) / 2, Ui.TEXT_DIM);
+                Hud.textRight(ctx, "не выбит", px + pw - 18, ry + (ROW_H - 8) / 2, Ui.TEXT_DIM);
             }
         }
-
-        button(ctx, mx, my, px + 12, btnY, "Сброс");
-        button(ctx, mx, my, px + 12 + btnW + GAP, btnY, "Готово");
+        int hy = listY + Titles.ALL.size() * (ROW_H + 2) + 8;
+        Hud.text(ctx, "Титул виден справа от ника только игрокам с модом.", px + 12, hy, Ui.TEXT_DIM);
+        Hud.text(ctx, "Кейс открывается на HolyWorld (вкладка Fun).", px + 12, hy + 11, Ui.TEXT_DIM);
     }
 
     private void button(DrawContext ctx, int mx, int my, int x, int y, String label) {
@@ -241,9 +296,21 @@ public final class WardrobeScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
+        // вкладки «Предметы» / «Титулы»
+        for (int i = 0; i < 2; i++) {
+            if (mx >= tabX(i) && mx < tabX(i) + tabW(i) && my >= py + 5 && my < py + 19) {
+                titlesTab = i == 1;
+                return true;
+            }
+        }
         // кнопки
         if (my >= btnY && my < btnY + BTN_H) {
             if (mx >= px + 12 && mx < px + 12 + btnW) {
+                if (titlesTab) {
+                    Titles.Def eq = Titles.current();
+                    if (eq != null) Titles.toggleEquip(eq.id());
+                    return true;
+                }
                 CosmeticModel cur = current();
                 if (cur != null) module.state(cur).reset(cur);
                 module.save();
@@ -253,6 +320,17 @@ public final class WardrobeScreen extends Screen {
                 close();
                 return true;
             }
+        }
+        if (titlesTab) {
+            for (int i = 0; i < Titles.ALL.size(); i++) {
+                int ry = listY + i * (ROW_H + 2);
+                if (mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H) {
+                    Titles.toggleEquip(Titles.ALL.get(i).id());
+                    return true;
+                }
+            }
+            if (mx >= vx && mx < vx + vw && my >= vy && my < vy + vh) dragPreview = true;
+            return true;
         }
         // список
         for (int i = 0; i < items.size(); i++) {

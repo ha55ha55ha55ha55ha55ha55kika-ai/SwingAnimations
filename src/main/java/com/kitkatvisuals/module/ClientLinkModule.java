@@ -32,12 +32,15 @@ public final class ClientLinkModule extends Module {
     private final Setting.Bool badgeName = add(new Setting.Bool("badge_name", "Badge by nick", true));
     private final Setting.Bool badgeChat = add(new Setting.Bool("badge_chat", "Badge in chat", true));
     private final Setting.Bool badgeTab = add(new Setting.Bool("badge_tab", "Badge in TAB", true));
+    private final Setting.Bool titles = add(new Setting.Bool("titles", "Show titles next to nicks", true));
     private final Setting.Bool musicTags = add(new Setting.Bool("music_tags", "Show what others listen to", true));
     private final Setting.Num musicRange = add(new Setting.Num("music_range", "Music tag range", 32f, 8f, 64f, 4f).<Setting.Num>visibleWhen(() -> this.musicTags.value));
     private final Setting.Mode transport = add(new Setting.Mode("transport", "Transport", "Both", "Server channel", "HTTP relay"));
     // Правятся в kitkatvisuals_modules.json (в ClickGUI не показываются).
     private final Setting.Str relayUrl = add(new Setting.Str("relay_url", "Relay URL", ""));
     private final Setting.Str relayToken = add(new Setting.Str("relay_token", "Relay token", ""));
+    /** Секретный ключ админа титулов (лежит только на реле и у вас; в мод не вшит). Задаётся командой /kk admin <ключ>. */
+    private final Setting.Str adminKey = add(new Setting.Str("admin_key", "Admin key", ""));
 
     private final List<PlayerEntity> tagged = new ArrayList<>();
     private final float[] out = new float[2];
@@ -76,6 +79,8 @@ public final class ClientLinkModule extends Module {
 
     public boolean badgeTab() { return badgeTab.value; }
 
+    public boolean showTitles() { return titles.value; }
+
     public boolean useChannel() { return !transport.is("HTTP relay"); }
 
     public boolean useHttp() { return !transport.is("Server channel"); }
@@ -86,6 +91,10 @@ public final class ClientLinkModule extends Module {
         while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
         return u.startsWith("http://") || u.startsWith("https://") ? u : "";
     }
+
+    public String adminKey() { return adminKey.value == null ? "" : adminKey.value.trim(); }
+
+    public void setAdminKey(String k) { adminKey.value = k == null ? "" : k.trim(); }
 
     public String relayToken() {
         String t = relayToken.value == null ? "" : relayToken.value.trim();

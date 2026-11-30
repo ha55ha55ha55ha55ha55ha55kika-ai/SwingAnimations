@@ -47,6 +47,14 @@ DIARY_LOG = os.environ.get("DIARY_LOG") or os.path.join(os.path.dirname(os.path.
 DIARY_MAX_LEN = 400
 DIARY_LOCK = threading.Lock()
 
+# --- Выданные титулы (админ-панель). Выдавать может только владелец ADMIN_KEY (в моде его нет, он лежит только на реле) ---
+GRANTS_DB = os.environ.get("TITLES_DB") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "titles_grants.json")
+GRANTS = {}   # ник в нижнем регистре -> {"name": ник, "uuid": "" или uuid владельца, "titles": [id, ...]}
+MAX_GRANTS = 2000
+MAX_TITLES_PER_PLAYER = 32
+ADMIN_KEY = ""
+ADMIN_FAIL_LIMIT = 5      # столько неверных ключей с одного IP за 10 минут, потом 429
+
 DATA = {}   # server -> {uuid: entry}
 HITS = {}   # ip -> [timestamps]
 LOCK = threading.Lock()
@@ -85,6 +93,54 @@ def rate(kind, key, now, limit, window=10):
     h.append(now)
     RATE[k] = h
     return len(h) > limit
+
+
+def load_grants():
+    try:
+        with open(GRANTS_DB, encoding="utf-8") as f:
+            data = json.load(f)
+        for k, v in data.items():
+            if not isinstance(v, dict) or not NAME_RE.match(str(v.get("name", ""))):
+                continue
+            uid = str(v.get("uuid", "")).lower()
+            GRANTS[str(k).lower()] = {"name": v["name"], "uuid": uid if UUID_RE.match(uid) else "",
+                                      "titles": [t for t in v.get("titles", []) if isinstance(t, str) and TAG_RE.match(t)][:MAX_TITLES_PER_PLAYER]}
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print("  (не удалось прочитать %s: %s; выданные титулы начинаются с пустого списка)" % (GRANTS_DB, e))
+
+
+def save_grants():
+    try:
+        tmp = GRANTS_DB + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(GRANTS, f, ensure_ascii=False)
+        os.replace(tmp, GRANTS_DB)
+    except OSError as e:
+        print("  (не удалось сохранить %s: %s)" % (GRANTS_DB, e))
+
+
+def load_admin_key():
+    """Ключ админа: KITKAT_ADMIN, иначе admin_key.txt рядом со скриптом, иначе создаём случайный и сохраняем."""
+    v = os.environ.get("KITKAT_ADMIN", "").strip()
+    if v:
+        return v
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_key.txt")
+    try:
+        with open(path, encoding="utf-8") as f:
+            t = f.read().strip()
+        if t:
+            return t
+    except OSError:
+        pass
+    t = secrets.token_urlsafe(24)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(t + "\n")
+    except OSError:
+        print("  (не удалось сохранить админ-ключ в %s, при перезапуске он изменится; задайте KITKAT_ADMIN)" % path)
+    return t
 
 
 def load_friends():
@@ -239,6 +295,14 @@ def net_key(server):
     return host
 
 
+TAG_RE = re.compile(r"^[a-z0-9_]{1,24}$")
+
+
+def sanitize_tag(raw):
+    """Id надетого титула: только короткий латинский идентификатор, иначе пусто."""
+    return raw if isinstance(raw, str) and TAG_RE.match(raw) else ""
+
+
 def sanitize_cosmetics(raw):
     """Пересобирает строку косметики в безопасный канонический вид; всё лишнее и битое выбрасывает.
     Возвращает "" если нет ни одного корректного надетого предмета."""
@@ -353,6 +417,7 @@ def print_banner(url, token):
         print(" либо задай переменную PUBLIC_URL и перезапусти.")
         url = "ССЫЛКА"
     print(" Токен:            " + token)
+    print(" Админ-ключ:       " + ADMIN_KEY + "   (секрет! в игре: /kk admin <ключ>)")
     print("-" * 62)
     print(" Вставь в ClientLinkModule.java перед сборкой мода:")
     print('   private static final String DEFAULT_RELAY_URL = "%s";' % url)
@@ -408,6 +473,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._do_hello(now)
         if path == "/diary":
             return self._do_diary(now)
+        if path == "/admin/grant":
+            return self._do_admin_grant(now)
         routes = {"/sync": self._do_sync, "/friend/request": self._do_friend_request,
                   "/friend/respond": self._do_friend_respond, "/friend/remove": self._do_friend_remove,
                   "/mark": self._do_mark, "/mark/clear": self._do_mark_clear,
@@ -415,6 +482,81 @@ class Handler(BaseHTTPRequestHandler):
         if path in routes:
             return routes[path](now)
         return self._send(404)
+
+    # ---- титулы ----
+
+    def _is_admin(self, now):
+        """True только с верным X-KitKat-Admin. Ник тут ничего не значит: без ключа выдавать нельзя никому."""
+        ip = self._ip()
+        with LOCK:
+            fails = [t for t in RATE.get(("adminfail", ip), []) if now - t < 600]
+            RATE[("adminfail", ip)] = fails
+        if len(fails) >= ADMIN_FAIL_LIMIT:
+            self._send(429)
+            return False
+        got = self.headers.get("X-KitKat-Admin", "")
+        if ADMIN_KEY and got and hmac.compare_digest(got.encode("utf-8"), ADMIN_KEY.encode("utf-8")):
+            return True
+        with LOCK:
+            RATE.setdefault(("adminfail", ip), []).append(now)
+        self._send(403)
+        return False
+
+    def _do_admin_grant(self, now):
+        if not self._is_admin(now):
+            return
+        o = self._json()
+        if o is None:
+            return
+        name = str(o.get("name", ""))
+        tag = o.get("tag", "")
+        uid = str(o.get("uuid", "")).lower()
+        revoke = bool(o.get("revoke", False))
+        if not NAME_RE.match(name) or not isinstance(tag, str) or not TAG_RE.match(tag) or (uid and not UUID_RE.match(uid)):
+            return self._send(400)
+        key = name.lower()
+        with LOCK:
+            e = GRANTS.get(key)
+            if e is None:
+                if revoke:
+                    return self._send(200, {"ok": True, "titles": []})
+                if len(GRANTS) >= MAX_GRANTS:
+                    return self._send(503)
+                e = GRANTS[key] = {"name": name, "uuid": "", "titles": []}
+            if uid and not e["uuid"]:
+                e["uuid"] = uid        # привязка к аккаунту: дальше титулы получит только он
+            if revoke:
+                e["titles"] = [t for t in e["titles"] if t != tag]
+            elif tag not in e["titles"] and len(e["titles"]) < MAX_TITLES_PER_PLAYER:
+                e["titles"].append(tag)
+            titles = list(e["titles"])
+            save_grants()
+        self._send(200, {"ok": True, "titles": titles})
+
+    def _do_admin_list(self, now):
+        if not self._is_admin(now):
+            return
+        with LOCK:
+            out = [{"name": e["name"], "uuid": e["uuid"], "titles": list(e["titles"])} for e in GRANTS.values()]
+        self._send(200, out)
+
+    def _do_titles_mine(self, now, query):
+        """Игрок спрашивает, какие титулы ему выданы. Привязка к первому uuid, который их забрал (или к uuid из выдачи)."""
+        uid = clean(query.get("uuid", [""])[0]).lower()
+        name = clean(query.get("name", [""])[0])
+        if not UUID_RE.match(uid) or not NAME_RE.match(name):
+            return self._send(400)
+        with LOCK:
+            if limited(self._ip(), now):
+                return self._send(429)
+            e = GRANTS.get(name.lower())
+            if e is None:
+                return self._send(200, {"titles": []})
+            if not e["uuid"]:
+                e["uuid"] = uid
+                save_grants()
+            titles = list(e["titles"]) if e["uuid"] == uid else []
+        self._send(200, {"titles": titles})
 
     def _do_hello(self, now):
         try:
@@ -430,7 +572,8 @@ class Handler(BaseHTTPRequestHandler):
             state = int(o.get("state", 0))
             entry = {"uuid": uid, "name": name, "state": state if state in (0, 1, 2) else 0,
                      "title": clean(o.get("title", "")), "artist": clean(o.get("artist", "")),
-                     "cosmetics": sanitize_cosmetics(o.get("cosmetics", "")), "ts": now}
+                     "cosmetics": sanitize_cosmetics(o.get("cosmetics", "")),
+                     "tag": sanitize_tag(o.get("tag", "")), "ts": now}
         except Exception:
             return self._send(400)
         with LOCK:
@@ -745,11 +888,19 @@ class Handler(BaseHTTPRequestHandler):
         now = time.time()
         u = urlparse(self.path)
         if u.path == "/":
-            return self._send(200, {"ok": True, "service": "swing-relay", "version": VERSION, "features": ["cosmetics", "diary", "friends", "chat", "emotes"]})  # проверка, что сервис жив
+            return self._send(200, {"ok": True, "service": "swing-relay", "version": VERSION, "features": ["cosmetics", "diary", "friends", "chat", "emotes", "titles"]})  # проверка, что сервис жив
         if not self._auth():
             return self._send(403)
         if u.path == "/online":
             return self._do_online(now)
+        if u.path == "/titles/mine":
+            return self._do_titles_mine(now, parse_qs(u.query))
+        if u.path == "/admin/check":
+            if self._is_admin(now):
+                self._send(200, {"ok": True})
+            return
+        if u.path == "/admin/list":
+            return self._do_admin_list(now)
         if u.path != "/peers":
             return self._send(404)
         server = clean(parse_qs(u.query).get("server", [""])[0]).lower()[:100]
@@ -763,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     TOKEN = load_token()
+    ADMIN_KEY = load_admin_key()
+    load_grants()
     load_friends()
     load_chat()
     httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)   # порт занят или закрыт: ошибка видна сразу

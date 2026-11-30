@@ -67,7 +67,7 @@ public final class ClientLink {
     private static final int MAX_COSMETICS = 600;
 
     /** Запись об игроке: неизменяемая, заменяется целиком. */
-    public record Peer(UUID id, String name, int state, String title, String artist, String cosmetics, long seen) {
+    public record Peer(UUID id, String name, int state, String title, String artist, String cosmetics, String tag, long seen) {
         public boolean listening() { return state != STATE_NONE && !title.isEmpty(); }
     }
 
@@ -202,6 +202,33 @@ public final class ClientLink {
         return b.toString();
     }
 
+    /** Id титула из сети: только существующий в моде титул, иначе "". */
+    private static String cleanTag(String s) {
+        if (s == null || s.length() > 24) return "";
+        return com.kitkatvisuals.fun.Titles.byId(s) == null ? "" : s;
+    }
+
+    /** Титул игрока (свой или игрока с клиентом) справа от ника, либо null. Показ отключается настройкой ClientLink. */
+    public static Text titleOf(UUID id) {
+        ClientLinkModule m = module();
+        if (id == null || m == null || !m.showTitles()) return null;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        com.kitkatvisuals.fun.Titles.Def d;
+        if (mc.player != null && id.equals(mc.player.getUuid())) {
+            d = com.kitkatvisuals.fun.Titles.current();
+        } else {
+            Peer p = peer(id);
+            d = p == null ? null : com.kitkatvisuals.fun.Titles.byId(p.tag());
+        }
+        return d == null ? null : d.copy();
+    }
+
+    /** Ник и титул справа от него (если титула нет, возвращает исходный текст). */
+    public static Text withTitle(Text original, UUID id) {
+        Text t = titleOf(id);
+        return t == null ? original : Text.empty().append(original).append(Text.literal(" ")).append(t);
+    }
+
     /** Строка косметики игрока с клиентом ("" если нет или игрок неизвестен). */
     public static String cosmeticsOf(UUID id) {
         Peer p = peer(id);
@@ -254,14 +281,14 @@ public final class ClientLink {
             int state = in.readUnsignedByte();
             String title = clean(in.readUTF());
             String artist = clean(in.readUTF());
-            store(id, "", state, title, artist, null); // канал косметику не несёт: оставляем то, что пришло по HTTP
+            store(id, "", state, title, artist, null, null); // канал косметику и титул не несёт: оставляем то, что пришло по HTTP
         } catch (IOException ignored) {
             // битый пакет: игнорируем
         }
     }
 
     /** Общая точка записи (канал и HTTP): проверяет, что игрок есть в списке сервера. */
-    private static void store(UUID id, String claimedName, int state, String title, String artist, String cosmetics) {
+    private static void store(UUID id, String claimedName, int state, String title, String artist, String cosmetics, String tag) {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientPlayNetworkHandler h = mc.getNetworkHandler();
         if (h == null) return;
@@ -284,7 +311,12 @@ public final class ClientLink {
             Peer old = PEERS.get(id);
             cos = old == null ? "" : old.cosmetics();
         }
-        PEERS.put(id, new Peer(id, name, state, title, artist, cos, System.currentTimeMillis()));
+        String tg = tag;
+        if (tg == null) {
+            Peer old = PEERS.get(id);
+            tg = old == null ? "" : old.tag();
+        }
+        PEERS.put(id, new Peer(id, name, state, title, artist, cos, tg, System.currentTimeMillis()));
         dbgAccepted++;
     }
 
@@ -311,7 +343,8 @@ public final class ClientLink {
         curTitle = title;
         curArtist = artist;
         String cosmetics = myCosmetics();
-        String key = state + "|" + title + "|" + artist + "|" + cosmetics;
+        String tag = com.kitkatvisuals.fun.Titles.equippedId();
+        String key = state + "|" + title + "|" + artist + "|" + cosmetics + "|" + tag;
         boolean changed = !key.equals(lastSentKey);
 
         // /hello: при входе, раз в 30-45 с и при смене трека (не чаще раза в 5 с). Только если вы не отключили «Share».
@@ -333,7 +366,7 @@ public final class ClientLink {
         }
         if (m.useHttp() && !m.relayUrl().isEmpty() && !serverId(mc).isEmpty()) {
             // Запрос уходит, только если предыдущий уже завершился; иначе повторим через секунду.
-            if (httpSync(mc, m, state, title, artist, cosmetics, dueHello, true)) {
+            if (httpSync(mc, m, state, title, artist, cosmetics, tag, dueHello, true)) {
                 helloDone |= dueHello;
                 pollDone = true;
             }
@@ -374,7 +407,7 @@ public final class ClientLink {
 
     /** @return true, если запрос принят в работу (false: предыдущий ещё идёт). */
     private static boolean httpSync(MinecraftClient mc, ClientLinkModule m, int state, String title, String artist,
-                                    String cosmetics, boolean hello, boolean peers) {
+                                    String cosmetics, String tag, boolean hello, boolean peers) {
         if (httpBusy) return false;
         httpBusy = true;
         String url = m.relayUrl();
@@ -401,6 +434,7 @@ public final class ClientLink {
                 o.addProperty("title", clean(title));
                 o.addProperty("artist", clean(artist));
                 o.addProperty("cosmetics", cleanCosmetics(cosmetics));
+                o.addProperty("tag", cleanTag(tag));
                 if (hello) post(url + "/hello", o.toString(), token);
                 if (!peers) return;
                 String json = get(url + "/peers?server=" + java.net.URLEncoder.encode(server, StandardCharsets.UTF_8), token);
@@ -425,7 +459,8 @@ public final class ClientLink {
                             String ar = clean(p.has("artist") ? p.get("artist").getAsString() : "");
                             String cs = cleanCosmetics(p.has("cosmetics") && p.get("cosmetics").isJsonPrimitive()
                                     ? p.get("cosmetics").getAsString() : "");
-                            mc.execute(() -> store(id, nm, st, tt, ar, cs));
+                            String tg = cleanTag(p.has("tag") && p.get("tag").isJsonPrimitive() ? p.get("tag").getAsString() : "");
+                            mc.execute(() -> store(id, nm, st, tt, ar, cs, tg));
                         } catch (RuntimeException badEntry) {
                             // битая запись: пропускаем только её
                         }
@@ -455,6 +490,42 @@ public final class ClientLink {
         c.setRequestProperty("User-Agent", "KitKatVisuals-Link/1.0");
         if (!token.isEmpty()) c.setRequestProperty("X-KitKat-Token", token);
         return c;
+    }
+
+    /**
+     * Запрос к реле из фонового потока (титулы). adminKey != null добавляет заголовок админа; сервер сам решает, верный ли ключ.
+     * @return тело ответа; IOException("HTTP код") при ошибке
+     */
+    public static String relayRequest(String method, String path, String body, String adminKey) throws IOException {
+        ClientLinkModule m = ModuleManager.clientLink;
+        String url = m == null ? "" : m.relayUrl();
+        if (url.isEmpty()) throw new IOException("no relay");
+        HttpURLConnection c = open(url + path, method, m.relayToken());
+        if (adminKey != null && !adminKey.isEmpty()) c.setRequestProperty("X-KitKat-Admin", adminKey);
+        if (body != null) {
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        int code = c.getResponseCode();
+        if (code >= 400) {
+            c.disconnect();
+            throw new IOException("HTTP " + code);
+        }
+        try (java.io.InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 256 * 1024) throw new IOException("Response too large");
+            }
+            return out.toString(StandardCharsets.UTF_8);
+        } finally {
+            c.disconnect();
+        }
     }
 
     /** Доступ из DiaryLog к тому же POST-хелперу, что использует /hello (тот же executor вызывающей стороны). */

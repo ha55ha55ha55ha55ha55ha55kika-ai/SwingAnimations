@@ -44,6 +44,22 @@ final class FriendCommands {
                     }
                     return 1;
                 }))
+                .then(literal("admin")
+                        .executes(ctx -> {
+                            TitleRelay.say(mc(), TitleRelay.isAdmin() ? "Админ-доступ к титулам включён."
+                                    : "Админ-ключ не задан или не принят реле. Команда: /kk admin <ключ>");
+                            return 1;
+                        })
+                        .then(literal("off").executes(ctx -> {
+                            TitleRelay.setKey("");
+                            TitleRelay.say(mc(), "Админ-ключ удалён.");
+                            return 1;
+                        }))
+                        .then(argument("key", StringArgumentType.word()).executes(ctx -> {
+                            TitleRelay.setKey(StringArgumentType.getString(ctx, "key"));
+                            TitleRelay.say(mc(), "Ключ сохранён, проверяю на реле...");
+                            return 1;
+                        })))
                 .then(literal("sos").executes(ctx -> {
                     FriendChat.sendHelp(mc());
                     return 1;
