@@ -4,15 +4,21 @@ import com.kitkatvisuals.gui.Hud;
 import com.kitkatvisuals.gui.Ui;
 import com.kitkatvisuals.render.Batch;
 import com.kitkatvisuals.render.Projection;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.DispenserBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -22,18 +28,27 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
  * CannonPrediction: траектория динамита из «Тнт-Пушки» (HolyWorld) и подсветка блока, в который он прилетит.
  *
- * Берёшь пушку в руку и наводишься на блок: мод считает, где она встанет (как обычный раздатчик, лицом к игроку),
- * куда будет смотреть дуло, и рисует полёт TNT. На HolyWorld он летит по прямой, поэтому по умолчанию
- * гравитация 0 и сопротивления нет (настраивается: ваниль это 0.04 и 0.98).
- * Взрыв в воздухе по запалу НЕ учитывается: линия идёт до первого блока.
+ * Пушка это раздатчик с названием, где есть «пушка» или «cannon». Поставил такой раздатчик: мод запомнил его
+ * (позиции хранятся по серверу и измерению) и рисует луч от самой пушки по направлению её дула (FACING блока),
+ * а не от руки. Поставленная пушка поворачивается вместе с блоком, сломанная пропадает. Динамит летит по прямой
+ * (по умолчанию гравитация 0 и сопротивления нет), линия идёт до первого блока. Взрыв по запалу не учитывается.
+ * Режим «Any dispenser» считает пушкой любой раздатчик рядом (для пушек, поставленных раньше).
+ * Предпросмотр (пушка в руке, прицел на блок) включается отдельной настройкой.
  *
  * Скорость запуска на сервере неизвестна, поэтому она настраивается и сама подстраивается: как только рядом с
  * раздатчиком появляется настоящий динамит, мод читает его стартовую скорость и запоминает (настройка «Calibrate»).
@@ -45,7 +60,11 @@ public final class CannonPredictionModule extends Module {
     /** Половина высоты хитбокса TNT (0.98 / 2): центр динамита над его «ногами». */
     private static final double HALF = 0.49;
 
-    private final Setting.Mode aim = add(new Setting.Mode("aim", "Direction", "Block facing", "Look direction"));
+    private final Setting.Num range = add(new Setting.Num("range", "Range (blocks)", 64f, 16f, 128f, 4f));
+    private final Setting.Bool allDispensers = add(new Setting.Bool("all_dispensers", "Any dispenser is a cannon", false));
+    private final Setting.Bool preview = add(new Setting.Bool("preview", "Preview while holding the cannon", false));
+    private final Setting.Mode aim = add(new Setting.Mode("aim", "Direction", "Block facing", "Look direction")
+            .<Setting.Mode>visibleWhen(() -> this.preview.value));
     private final Setting.Bool flip = add(new Setting.Bool("flip", "Reverse direction", false));
     private final Setting.Num speed = add(new Setting.Num("speed", "Launch speed (blocks/tick)", 0.25f, 0.02f, 4f, 0.01f));
     private final Setting.Num lift = add(new Setting.Num("lift", "Launch lift (blocks/tick)", 0f, -1f, 2f, 0.01f));
@@ -58,6 +77,8 @@ public final class CannonPredictionModule extends Module {
     private final Setting.Bool xray = add(new Setting.Bool("xray", "Show through blocks", false));
     private final Setting.Bool hudInfo = add(new Setting.Bool("hud", "Info on screen", true));
     private final ColorSettings color = new ColorSettings(this);
+    /** Скрытая настройка: поставленные пушки, «сервер/измерение|x,y,z;». */
+    private final Setting.Str saved = add(new Setting.Str("cannons", "Cannons", ""));
 
     // результат симуляции
     private final double[] px = new double[MAXP + 3], py = new double[MAXP + 3], pz = new double[MAXP + 3];
@@ -73,16 +94,48 @@ public final class CannonPredictionModule extends Module {
     private long lastRender;
     private final float[] projOut = new float[2];
 
+    private record Info(double x, double y, double z, double dist, double ticks, BlockPos pos) {}
+
+    private record Pend(BlockPos pos, long time) {}
+
+    private static boolean hooked;
     private final Set<Integer> seen = new HashSet<>();
+    private final Set<BlockPos> cannons = new LinkedHashSet<>();
+    private final Set<BlockPos> auto = new HashSet<>();
+    private final List<Pend> pending = new ArrayList<>();
+    private final List<BlockPos> near = new ArrayList<>();
+    private final List<Info> infos = new ArrayList<>();
+    private ClientWorld lastWorld;
+    private String key = "local";
+    private int scanTick;
 
     public CannonPredictionModule() {
         super("cannon_prediction", "CannonPrediction", "render");
+        if (!hooked) {
+            hooked = true;
+            UseBlockCallback.EVENT.register(this::onUse);
+        }
     }
 
     @Override
     public void onDisable() {
         valid = false;
         seen.clear();
+        infos.clear();
+        pending.clear();
+        auto.clear();
+    }
+
+    /** Игрок ставит раздатчик-пушку: запоминаем клетку, подтвердим в tick(), когда блок реально появится. */
+    private ActionResult onUse(PlayerEntity player, World world, Hand hand, BlockHitResult hit) {
+        if (!world.isClient || !isEnabled()) return ActionResult.PASS;
+        if (!isCannon(player.getStackInHand(hand))) return ActionResult.PASS;
+        BlockPos hp = hit.getBlockPos();
+        BlockPos place = world.getBlockState(hp).isReplaceable() ? hp : hp.offset(hit.getSide());
+        if (world.getBlockState(place).isOf(Blocks.DISPENSER)) return ActionResult.PASS;
+        pending.add(new Pend(place.toImmutable(), world.getTime()));
+        if (pending.size() > 8) pending.remove(0);
+        return ActionResult.PASS;
     }
 
     // ---------------- выбор предмета ----------------
@@ -107,7 +160,9 @@ public final class CannonPredictionModule extends Module {
     public boolean wantsWorldRender() {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientPlayerEntity p = mc.player;
-        return p != null && mc.world != null && holdsCannon(p) && target(mc) != null;
+        if (p == null || mc.world == null) return false;
+        if (!cannons.isEmpty() || (allDispensers.value && !auto.isEmpty())) return true;
+        return preview.value && holdsCannon(p) && target(mc) != null;
     }
 
     // ---------------- калибровка по настоящим выстрелам ----------------
@@ -116,7 +171,19 @@ public final class CannonPredictionModule extends Module {
     public void tick(MinecraftClient mc) {
         ClientWorld w = mc.world;
         ClientPlayerEntity p = mc.player;
-        if (!learn.value || w == null || p == null) return;
+        if (w == null || p == null) return;
+        if (w != lastWorld) {
+            lastWorld = w;
+            cannons.clear();
+            auto.clear();
+            pending.clear();
+            seen.clear();
+            ServerInfo si = mc.getCurrentServerEntry();
+            key = (si == null ? "local" : si.address.toLowerCase(Locale.ROOT)) + "/" + w.getRegistryKey().getValue();
+            load();
+        }
+        trackCannons(w, p);
+        if (!learn.value) return;
         for (Entity e : w.getEntities()) {
             if (!(e instanceof TntEntity t) || t.age > 1) continue;
             if (!seen.add(t.getId())) continue;
@@ -129,6 +196,81 @@ public final class CannonPredictionModule extends Module {
             lift.set((float) v.y);
         }
         if (seen.size() > 512) seen.clear();
+    }
+
+    private void trackCannons(ClientWorld w, ClientPlayerEntity p) {
+        long now = w.getTime();
+        boolean changed = false;
+        for (Iterator<Pend> it = pending.iterator(); it.hasNext(); ) {
+            Pend pe = it.next();
+            if (w.getBlockState(pe.pos()).isOf(Blocks.DISPENSER)) {
+                if (cannons.add(pe.pos())) changed = true;
+                it.remove();
+            } else if (now - pe.time() > 60L) {
+                it.remove();
+            }
+        }
+        for (Iterator<BlockPos> it = cannons.iterator(); it.hasNext(); ) {
+            BlockPos b = it.next();
+            if (w.isChunkLoaded(b) && !w.getBlockState(b).isOf(Blocks.DISPENSER)) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) store();
+        if (allDispensers.value) {
+            if (++scanTick >= 10) {
+                scanTick = 0;
+                scan(w, p);
+            }
+        } else if (!auto.isEmpty()) {
+            auto.clear();
+        }
+    }
+
+    /** Все раздатчики в загруженных чанках рядом (через блок-сущности, это дёшево). */
+    private void scan(ClientWorld w, ClientPlayerEntity p) {
+        auto.clear();
+        int r = ((int) range.value >> 4) + 1;
+        int cx = p.getBlockX() >> 4, cz = p.getBlockZ() >> 4;
+        for (int x = cx - r; x <= cx + r; x++) {
+            for (int z = cz - r; z <= cz + r; z++) {
+                Chunk ch = w.getChunk(x, z, ChunkStatus.FULL, false);
+                if (ch == null) continue;
+                for (BlockPos bp : ch.getBlockEntityPositions()) {
+                    if (w.getBlockState(bp).isOf(Blocks.DISPENSER)) auto.add(bp.toImmutable());
+                }
+            }
+        }
+    }
+
+    private void load() {
+        for (String part : saved.value.split(";")) {
+            int i = part.indexOf('|');
+            if (i <= 0 || !part.substring(0, i).equals(key)) continue;
+            String[] c = part.substring(i + 1).split(",");
+            if (c.length != 3) continue;
+            try {
+                cannons.add(new BlockPos(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim()), Integer.parseInt(c[2].trim())));
+            } catch (NumberFormatException ignored) {
+                // битая запись: пропускаем
+            }
+        }
+    }
+
+    private void store() {
+        StringBuilder sb = new StringBuilder();
+        int kept = 0;
+        for (String part : saved.value.split(";")) {
+            int i = part.indexOf('|');
+            if (i <= 0 || part.substring(0, i).equals(key)) continue;
+            if (kept++ < 150) sb.append(part).append(';');
+        }
+        for (BlockPos b : cannons) {
+            sb.append(key).append('|').append(b.getX()).append(',').append(b.getY()).append(',').append(b.getZ()).append(';');
+        }
+        saved.value = sb.toString();
+        ModuleManager.save();
     }
 
     private static boolean dispenserNear(ClientWorld w, BlockPos c) {
@@ -154,7 +296,8 @@ public final class CannonPredictionModule extends Module {
         n++;
     }
 
-    private void simulate(ClientPlayerEntity p, ClientWorld w, BlockHitResult bh, float td) {
+    /** Предпросмотр: пушка в руке, прицел на блок. */
+    private void simulatePreview(ClientPlayerEntity p, ClientWorld w, BlockHitResult bh, float td) {
         double dx, dy, dz;
         Direction face = null;
         if (aim.is("Look direction")) {
@@ -188,6 +331,24 @@ public final class CannonPredictionModule extends Module {
             y = place.getY() + 0.5 + dy * 0.8;
             z = place.getZ() + 0.5 + dz * 0.8;
         }
+        simulate(p, w, x, y, z, dx, dy, dz);
+    }
+
+    /** Поставленная пушка: луч идёт от её дула строго по FACING блока. */
+    private void simulatePlaced(ClientPlayerEntity p, ClientWorld w, BlockPos pos) {
+        BlockState st = w.getBlockState(pos);
+        if (!st.isOf(Blocks.DISPENSER)) {
+            n = 0;
+            return;
+        }
+        Direction face = st.get(DispenserBlock.FACING);
+        if (flip.value) face = face.getOpposite();
+        BlockPos front = pos.offset(face);
+        simulate(p, w, front.getX() + 0.5, front.getY() + HALF, front.getZ() + 0.5,
+                face.getOffsetX(), face.getOffsetY(), face.getOffsetZ());
+    }
+
+    private void simulate(ClientPlayerEntity p, ClientWorld w, double x, double y, double z, double dx, double dy, double dz) {
         double sx0 = x, sz0 = z;
 
         double vx = dx * speed.value;
@@ -233,19 +394,51 @@ public final class CannonPredictionModule extends Module {
 
     // ---------------- мировой рендер ----------------
 
+    private static double d2(BlockPos b, ClientPlayerEntity p) {
+        double dx = b.getX() + 0.5 - p.getX(), dy = b.getY() + 0.5 - p.getY(), dz = b.getZ() + 0.5 - p.getZ();
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private void addNear(BlockPos b, ClientPlayerEntity p, ClientWorld w, double r2) {
+        if (d2(b, p) <= r2 && w.isChunkLoaded(b) && w.getBlockState(b).isOf(Blocks.DISPENSER)) near.add(b);
+    }
+
     @Override
     public void render(RenderContext c) {
         valid = false;
+        infos.clear();
         ClientPlayerEntity p = c.mc.player;
         ClientWorld w = c.mc.world;
-        if (p == null || w == null || !holdsCannon(p)) return;
-        BlockHitResult bh = target(c.mc);
-        if (bh == null) return;
-        simulate(p, w, bh, c.tickDelta);
-        if (n < 2) return;
-        valid = true;
-        lastRender = c.now;
+        if (p == null || w == null) return;
 
+        double r2 = (double) range.value * range.value;
+        near.clear();
+        for (BlockPos b : cannons) addNear(b, p, w, r2);
+        if (allDispensers.value) {
+            for (BlockPos b : auto) if (!cannons.contains(b)) addNear(b, p, w, r2);
+        }
+        near.sort((a, b) -> Double.compare(d2(a, p), d2(b, p)));
+        int lim = Math.min(near.size(), 8);
+        for (int i = 0; i < lim; i++) {
+            simulatePlaced(p, w, near.get(i));
+            if (n >= 2) draw(c);
+        }
+        if (preview.value && holdsCannon(p)) {
+            BlockHitResult bh = target(c.mc);
+            if (bh != null) {
+                simulatePreview(p, w, bh, c.tickDelta);
+                if (n >= 2) draw(c);
+            }
+        }
+        if (!infos.isEmpty()) {
+            valid = true;
+            lastRender = c.now;
+        }
+    }
+
+    /** Рисует луч из текущего результата симуляции (px/py/pz, n) и блок попадания. */
+    private void draw(RenderContext c) {
+        if (hit) infos.add(new Info(hx, hy, hz, hitDist, flightTicks, hitPos));
         Vec3d cam = c.camera.getPos();
         int rgb = color.rgb(c.now, 0f);
         int hitRgb = hit ? Batch.mix(rgb, 0xFF5555, 0.6f) : rgb;
@@ -378,18 +571,20 @@ public final class CannonPredictionModule extends Module {
     @Override
     public void renderHud(DrawContext ctx, float tickDelta) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!hudInfo.value || !valid || !hit || mc.options.hudHidden || System.currentTimeMillis() - lastRender > 150L) return;
+        if (!hudInfo.value || !valid || infos.isEmpty() || mc.options.hudHidden || System.currentTimeMillis() - lastRender > 150L) return;
         int sw = ctx.getScaledWindowWidth();
         int sh = ctx.getScaledWindowHeight();
-        if (!Projection.project(hx, hy, hz, projOut, sw, sh)) return;
-        String line = String.format(Locale.ROOT, "%.1f m  %.1f s", hitDist, flightTicks / 20.0);
-        String pos = hitPos.getX() + " " + hitPos.getY() + " " + hitPos.getZ();
-        int w = Math.max(Hud.w(line), Hud.w(pos)) + 10;
-        int x = MathHelper.clamp(Math.round(projOut[0]) + 10, 4, sw - w - 4);
-        int y = MathHelper.clamp(Math.round(projOut[1]) - 16, 4, sh - 28);
-        ctx.fill(x, y, x + w, y + 22, 0xA0000000);
-        ctx.fill(x, y, x + 2, y + 22, Ui.ACCENT);
-        Hud.text(ctx, line, x + 6, y + 3, Ui.TEXT);
-        Hud.text(ctx, pos, x + 6, y + 12, Ui.TEXT_DIM);
+        for (Info in : infos) {
+            if (!Projection.project(in.x(), in.y(), in.z(), projOut, sw, sh)) continue;
+            String line = String.format(Locale.ROOT, "%.1f m  %.1f s", in.dist(), in.ticks() / 20.0);
+            String pos = in.pos().getX() + " " + in.pos().getY() + " " + in.pos().getZ();
+            int w = Math.max(Hud.w(line), Hud.w(pos)) + 10;
+            int x = MathHelper.clamp(Math.round(projOut[0]) + 10, 4, sw - w - 4);
+            int y = MathHelper.clamp(Math.round(projOut[1]) - 16, 4, sh - 28);
+            ctx.fill(x, y, x + w, y + 22, 0xA0000000);
+            ctx.fill(x, y, x + 2, y + 22, Ui.ACCENT);
+            Hud.text(ctx, line, x + 6, y + 3, Ui.TEXT);
+            Hud.text(ctx, pos, x + 6, y + 12, Ui.TEXT_DIM);
+        }
     }
 }

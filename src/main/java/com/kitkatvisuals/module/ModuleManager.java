@@ -131,6 +131,7 @@ public final class ModuleManager {
         MODULES.add(new NotificationsModule());
         MODULES.add(new EquipmentWarningsModule());
         MODULES.add(new TntTimerModule());
+        MODULES.add(new TntRadarModule());
         theme = new ThemeModule();
         MODULES.add(theme);
         MODULES.add(new AutoSprintModule());
