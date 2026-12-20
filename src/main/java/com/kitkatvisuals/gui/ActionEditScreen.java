@@ -20,7 +20,7 @@ public final class ActionEditScreen extends Screen {
             "minecraft:ender_pearl", "minecraft:clock", "minecraft:paper", "minecraft:totem_of_undying", "minecraft:tnt",
             "minecraft:diamond_sword", "minecraft:golden_apple", "minecraft:nether_star", "minecraft:bell", "minecraft:redstone_torch"
     };
-    private static final int ROW_H = 24;
+    private static final int ROW = 24;
 
     private record Hit(int x, int y, int w, int h, Runnable action) { }
 
