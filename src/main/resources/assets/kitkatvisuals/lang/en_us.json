@@ -887,5 +887,7 @@
   "kitkatvisuals.setting.friend_highlight.mark_g": "Marker and ring color: Green",
   "kitkatvisuals.setting.friend_highlight.mark_b": "Marker and ring color: Blue",
   "kitkatvisuals.setting.friend_marks.help": "Friends' help marks",
-  "kitkatvisuals.setting.friend_marks.help_nav": "Navigation card to help mark"
+  "kitkatvisuals.setting.friend_marks.help_nav": "Navigation card to help mark",
+  "kitkatvisuals.module.actions": "Quick Actions",
+  "kitkatvisuals.ui.open_actions": "Quick actions..."
 }

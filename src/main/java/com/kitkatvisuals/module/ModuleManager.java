@@ -127,6 +127,7 @@ public final class ModuleManager {
         MODULES.add(new CooldownsModule());
         notes = new NotesModule();
         MODULES.add(notes);
+        MODULES.add(new ActionsModule());
         marks = new MarksModule();
         MODULES.add(marks);
         MODULES.add(new NotificationsModule());
