@@ -1081,5 +1081,7 @@
   "kitkatvisuals.setting.friend_highlight.mark_color": "Цвет метки и кольца",
   "kitkatvisuals.setting.friend_highlight.mark_r": "Цвет метки и кольца: красный",
   "kitkatvisuals.setting.friend_highlight.mark_g": "Цвет метки и кольца: зелёный",
-  "kitkatvisuals.setting.friend_highlight.mark_b": "Цвет метки и кольца: синий"
+  "kitkatvisuals.setting.friend_highlight.mark_b": "Цвет метки и кольца: синий",
+  "kitkatvisuals.setting.friend_marks.help": "Метки помощи друзей",
+  "kitkatvisuals.setting.friend_marks.help_nav": "Карточка навигации к метке помощи"
 }

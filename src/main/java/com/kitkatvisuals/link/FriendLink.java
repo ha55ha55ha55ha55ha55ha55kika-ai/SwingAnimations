@@ -61,6 +61,9 @@ public final class FriendLink {
     public record Request(UUID from, String name, long expiresAt) {}
     public record Mark(String id, UUID owner, String ownerName, String server, String dim,
                        double x, double y, double z, String label, boolean mine, String anarchy) {}
+    /** Метка помощи друга: одна на игрока, живёт HELP_TTL_S секунд, hp/maxHp приходят с реле (у загруженного в мир игрока берётся живое значение). */
+    public record Help(String id, UUID owner, String ownerName, String server, String dim, String anarchy,
+                       double x, double y, double z, long expiresAt, float hp, float maxHp) {}
     public record Online(String name, UUID id, String server, String dim, boolean coords, int x, int y, int z, String anarchy) {}
 
     private record Resp(int status, JsonElement body) {}
@@ -68,6 +71,7 @@ public final class FriendLink {
     // ---------------------------------------------------------------- настройки
     private static final long SYNC_MS = 3000;
     private static final int REQ_TTL_S = 120;          // должно совпадать с REQ_TTL в реле
+    private static final int HELP_TTL_S = 600;         // должно совпадать с HELP_TTL в реле
     private static final double MARK_RANGE = 300.0;    // дальность луча для метки
     private static final int[] PALETTE = {0xFF5555, 0x55FF55, 0x55FFFF, 0xFFAA00, 0xFF55FF, 0x5599FF, 0xFFFF55, 0xFFFFFF};
 
@@ -87,6 +91,11 @@ public final class FriendLink {
     private static volatile List<Request> requests = List.of();
     private static volatile List<Mark> marks = List.of();
     private static volatile List<Online> online = List.of();
+    private static volatile List<Help> helps = List.of();
+    /** Id вызовов помощи, о которых уже сообщили (трогается только потоком HTTP). */
+    private static final java.util.Set<String> announcedHelps = new java.util.HashSet<>();
+    /** До какого момента (мс) у меня висит своя метка помощи: пока она жива, в /sync уходит моё здоровье. */
+    private static volatile long myHelpUntil = 0;
 
     private static volatile long nextSyncAt = 0;
 
@@ -154,6 +163,79 @@ public final class FriendLink {
         return out;
     }
 
+    private static boolean isHere(MinecraftClient c, Help h) {
+        if (c.world == null || h.expiresAt() <= System.currentTimeMillis()) return false;
+        String server = serverKey(c);
+        if (server.isEmpty() || !Network.same(h.server(), server)) return false;
+        String dim = dimKey(c);
+        if (!h.dim().isEmpty() && !h.dim().equals(dim)) return false;
+        // координаты имеют смысл только в одном мире: если анархия известна с обеих сторон, она должна совпасть
+        String anarchy = com.kitkatvisuals.util.AnarchyDetector.label(c);
+        return h.anarchy().isEmpty() || anarchy.isEmpty() || h.anarchy().equalsIgnoreCase(anarchy);
+    }
+
+    /** Живые метки помощи друзей, видимые здесь: та же сеть серверов, то же измерение и та же анархия. */
+    public static List<Help> helpsHere(MinecraftClient c) {
+        List<Help> src = helps;
+        if (src.isEmpty()) return List.of();
+        List<Help> out = new ArrayList<>();
+        for (Help h : src) if (isHere(c, h)) out.add(h);
+        return out;
+    }
+
+    private static void onNewHelp(MinecraftClient c, Help h) {
+        if (!isHere(c, h)) return;
+        String where = (h.anarchy().isEmpty() ? "" : h.anarchy() + ", ") + Math.round(h.x()) + " " + Math.round(h.y()) + " " + Math.round(h.z());
+        EventBus.post(new NotificationEvent("Помощь!", h.ownerName() + " зовёт на помощь", 0xFF5555));
+        say(c, Text.literal(h.ownerName()).formatted(Formatting.WHITE)
+                .append(Text.literal(" зовёт на помощь! ").formatted(Formatting.RED))
+                .append(Text.literal(where).formatted(Formatting.GRAY)));
+        try {
+            c.getSoundManager().play(net.minecraft.client.sound.PositionedSoundInstance.master(
+                    net.minecraft.sound.SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Кнопка «Помощь»: ставит на реле метку на 10 минут (маяк, подпись с ником и здоровьем, карточка навигации, мини-карта)
+     * для друзей на этой же анархии. Новый вызов заменяет прежний. Реле старой версии (404): вызывается chatFallback (текст в чат).
+     */
+    public static void callHelp(MinecraftClient c, int onlineFriends, Runnable chatFallback) {
+        FriendMarksModule fm = ModuleManager.friendMarks;
+        if (fm == null || !fm.isEnabled()) {
+            say(c, Text.literal("Включи модуль «Метки друзей» в ClickGUI, иначе метка помощи не работает.").formatted(Formatting.RED));
+            return;
+        }
+        if (!ensureReady(c) || c.player == null || c.world == null) return;
+        JsonObject b = presence(c, false);
+        if (b == null) {
+            say(c, Text.literal("Позвать на помощь можно только на сервере.").formatted(Formatting.RED));
+            return;
+        }
+        b.addProperty("x", c.player.getX());
+        b.addProperty("y", c.player.getY());
+        b.addProperty("z", c.player.getZ());
+        b.addProperty("hp", c.player.getHealth());
+        b.addProperty("max_hp", c.player.getMaxHealth());
+        async(c, "POST", "/help", b, r -> {
+            switch (r.status()) {
+                case 200 -> {
+                    myHelpUntil = System.currentTimeMillis() + HELP_TTL_S * 1000L;
+                    nextSyncAt = 0;
+                    say(c, Text.literal("Метка помощи висит 10 минут: её видят друзья на этой анархии."
+                            + (onlineFriends == 0 ? " Сейчас никого из друзей нет в сети, они увидят её, как зайдут." : "")).formatted(Formatting.GREEN));
+                }
+                case 404 -> {
+                    say(c, Text.literal("Реле старой версии: обнови kitkat_relay.py. Пока зову текстом.").formatted(Formatting.YELLOW));
+                    chatFallback.run();
+                }
+                case 429 -> say(c, Text.literal("Слишком часто, подожди пару секунд.").formatted(Formatting.YELLOW));
+                default -> say(c, Text.literal("Не удалось позвать на помощь (HTTP " + r.status() + ").").formatted(Formatting.RED));
+            }
+        });
+    }
+
     public static int colorFor(String name) {
         return PALETTE[Math.floorMod(name.toLowerCase(Locale.ROOT).hashCode(), PALETTE.length)];
     }
@@ -202,6 +284,10 @@ public final class FriendLink {
         JsonObject body = presence(c, true);
         if (body == null) return;
         body.addProperty("chat_ack", FriendChat.lastSeq());
+        if (now < myHelpUntil) {                            // моя метка помощи жива: друзья видят моё здоровье вживую
+            body.addProperty("hp", c.player.getHealth());
+            body.addProperty("max_hp", c.player.getMaxHealth());
+        }
         EmotesModule emo = ModuleManager.emotes;
         if (emo != null) emo.addToPresence(body);          // играющая эмоция уходит на реле вместе с синхронизацией   // подтверждаем реле, что сообщения чата до этого номера получены
         nextSyncAt = now + SYNC_MS + ThreadLocalRandom.current().nextInt(400);
@@ -419,9 +505,26 @@ public final class FriendLink {
                         num(m, "x"), num(m, "y"), num(m, "z"), str(m, "label"), owner.equals(me), str(m, "anarchy")));
             }
 
+            List<Help> hl = new ArrayList<>();
+            List<Help> fresh2 = new ArrayList<>();
+            java.util.Set<String> present = new java.util.HashSet<>();
+            for (JsonElement e : arr(o, "helps")) {
+                if (!e.isJsonObject()) continue;
+                JsonObject h = e.getAsJsonObject();
+                long age = Math.max(0L, (long) num(h, "age"));
+                Help hp = new Help(str(h, "id"), UUID.fromString(str(h, "owner")), str(h, "owner_name"), str(h, "server"),
+                        str(h, "dim"), str(h, "anarchy"), num(h, "x"), num(h, "y"), num(h, "z"),
+                        now + Math.max(0L, HELP_TTL_S - age) * 1000L, (float) num(h, "hp"), (float) num(h, "max_hp"));
+                hl.add(hp);
+                present.add(hp.id());
+                if (announcedHelps.add(hp.id()) && age <= 60) fresh2.add(hp);   // старые вызовы показываем, но не объявляем заново
+            }
+            announcedHelps.retainAll(present);
+
             friends = List.copyOf(fl);
             requests = List.copyOf(rl);
             marks = List.copyOf(ml);
+            helps = List.copyOf(hl);
             FriendChat.onSync(c, arr(o, "chat"));
             EmotesModule emo = ModuleManager.emotes;
             if (emo != null) emo.onSync(arr(o, "emotes"));
@@ -434,6 +537,7 @@ public final class FriendLink {
             c.execute(() -> {
                 for (String n : fresh) onNewRequest(c, n);
                 for (JsonObject n : notes) onNotice(c, str(n, "type"), str(n, "name"));
+                for (Help h : fresh2) onNewHelp(c, h);
                 FriendMarksModule fm = ModuleManager.friendMarks;
                 if (notice && (fm == null || fm.shareCoords.value)) {
                     say(c, Text.literal("Твои координаты видны другим игрокам с модом (/pronoob). "

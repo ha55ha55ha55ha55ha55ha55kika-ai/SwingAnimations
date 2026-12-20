@@ -1,16 +1,24 @@
 package com.kitkatvisuals.module;
 
+import com.kitkatvisuals.gui.Hud;
+import com.kitkatvisuals.gui.NavCard;
 import com.kitkatvisuals.link.FriendLink;
+import com.kitkatvisuals.render.Batch;
 import com.kitkatvisuals.render.Projection;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
+import org.joml.Matrix4f;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * «Метки друзей»: метка, поставленная тобой или другом (клавиша или /friend mark), видна всем друзьям,
@@ -22,6 +30,11 @@ public final class FriendMarksModule extends Module implements WaypointSource {
     public final Setting.Bool showNames;
     public final Setting.Bool showDistance;
     public final Setting.Bool onMinimap;
+    public final Setting.Bool showHelp;
+    public final Setting.Bool helpNav;
+    private static final int HELP_RGB = 0xFF5555;
+    private long hpAt;
+    private final Map<String, float[]> hpMap = new HashMap<>();
     private final float[] scr = new float[4];
 
     public FriendMarksModule() {
@@ -30,6 +43,8 @@ public final class FriendMarksModule extends Module implements WaypointSource {
         showNames = add(new Setting.Bool("show_names", "Ник и подпись", true));
         showDistance = add(new Setting.Bool("show_distance", "Расстояние", true));
         onMinimap = add(new Setting.Bool("minimap", "Показывать на мини-карте", true));
+        showHelp = add(new Setting.Bool("help", "Метки помощи друзей", true));
+        helpNav = add(new Setting.Bool("help_nav", "Карточка навигации к метке помощи", true));
         this.enabled = true;        // включён по умолчанию (сохранённый конфиг это перекроет)
     }
 
@@ -42,6 +57,13 @@ public final class FriendMarksModule extends Module implements WaypointSource {
     public void renderHud(DrawContext ctx, float tickDelta) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden || !Projection.valid()) return;
+        if (showHelp.value) {
+            List<FriendLink.Help> helps = FriendLink.helpsHere(mc);
+            if (!helps.isEmpty()) {
+                if (helpNav.value) NavCard.show(ctx, helpWaypoints(mc, helps), tickDelta);
+                drawHelpLabels(ctx, mc, helps, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
+            }
+        }
         List<FriendLink.Mark> list = FriendLink.marksHere(mc);
         if (list.isEmpty()) return;
 
@@ -78,6 +100,93 @@ public final class FriendMarksModule extends Module implements WaypointSource {
                 plate(ctx, tr, line2, clampX(tr, line2, sx, w), ty + 11, 0xFFD6D6DE, false);
             }
         }
+    }
+
+    // ---------------------------------------------------------------- метки помощи
+
+    /** Здоровье зовущего на помощь: у игрока, загруженного в мир, живое значение, иначе то, что пришло с реле (раз в ~3 с). {hp, maxHp}. */
+    private float[] hpOf(MinecraftClient mc, FriendLink.Help h) {
+        long now = System.currentTimeMillis();
+        if (now - hpAt >= 50) {
+            hpMap.clear();
+            hpAt = now;
+        }
+        return hpMap.computeIfAbsent(h.id(), k -> {
+            if (mc.world != null) {
+                for (Entity e : mc.world.getEntities()) {
+                    if (e instanceof PlayerEntity p && !p.isRemoved() && p.getUuid().equals(h.owner())) {
+                        return new float[]{p.getHealth(), p.getMaxHealth()};
+                    }
+                }
+            }
+            return new float[]{h.hp(), h.maxHp()};
+        });
+    }
+
+    private static String hpText(float[] v) {
+        return v[1] <= 0f ? "HP ?" : "HP " + Math.round(v[0]) + "/" + Math.round(v[1]);
+    }
+
+    private static int hpColor(float[] v) {
+        float f = v[1] <= 0f ? 1f : v[0] / v[1];
+        return f >= 0.6f ? 0xFF55FF55 : f >= 0.3f ? 0xFFFFFF55 : 0xFFFF5555;
+    }
+
+    private List<WaypointSource.Waypoint> helpWaypoints(MinecraftClient mc, List<FriendLink.Help> helps) {
+        List<WaypointSource.Waypoint> out = new ArrayList<>();
+        for (FriendLink.Help h : helps) {
+            out.add(new WaypointSource.Waypoint(h.x(), h.y(), h.z(), "Помощь: " + h.ownerName() + "  " + hpText(hpOf(mc, h)), HELP_RGB, false));
+        }
+        return out;
+    }
+
+    private void drawHelpLabels(DrawContext ctx, MinecraftClient mc, List<FriendLink.Help> helps, int sw, int sh) {
+        for (FriendLink.Help h : helps) {
+            if (!Projection.project(h.x(), h.y() + 2, h.z(), scr, sw, sh)) continue;
+            int px = Math.round(scr[0]);
+            int py = Math.round(scr[1]);
+            float[] hp = hpOf(mc, h);
+            int d = Math.round((float) Projection.distance(h.x(), h.y(), h.z()));
+            String l1 = "Помощь: " + h.ownerName();
+            String l2 = hpText(hp) + "  " + d + " м";
+            int tw = Math.max(Hud.w(l1), Hud.w(l2)) + 18;
+            int x = px - tw / 2;
+            int y = py - 36;
+            Hud.chip(ctx, x, y, tw, 30);
+            Hud.text(ctx, l1, x + 9, y + 4, 0xFFFF7777);
+            Hud.text(ctx, l2, x + 9, y + 15, hpColor(hp));
+            float frac = hp[1] <= 0f ? 1f : Math.max(0f, Math.min(1f, hp[0] / hp[1]));   // полоса здоровья по нижнему краю
+            ctx.fill(x + 9, y + 26, x + tw - 9, y + 28, 0x66000000);
+            ctx.fill(x + 9, y + 26, x + 9 + Math.round((tw - 18) * frac), y + 28, hpColor(hp));
+            ctx.fill(px - 1, py - 4, px + 1, py, 0xFF000000 | HELP_RGB);
+        }
+    }
+
+    /** Вертикальный луч света от точки вызова вверх (как маяк ивентов), красный. */
+    @Override
+    public void render(RenderContext c) {
+        if (!showHelp.value) return;
+        List<FriendLink.Help> helps = FriendLink.helpsHere(c.mc);
+        if (helps.isEmpty()) return;
+        float pulse = 0.8f + 0.2f * (float) Math.sin(c.now / 350.0);
+        Matrix4f m = c.m;
+        Batch.begin(true, true);
+        Batch b = Batch.triangles();
+        double r = 0.22;
+        double hgt = 48;
+        for (FriendLink.Help h : helps) {
+            for (int i = 0; i < 4; i++) {
+                double a0 = i * Math.PI / 2, a1 = (i + 1) * Math.PI / 2;
+                double x0 = h.x() + Math.cos(a0) * r, z0 = h.z() + Math.sin(a0) * r;
+                double x1 = h.x() + Math.cos(a1) * r, z1 = h.z() + Math.sin(a1) * r;
+                int lo = Batch.argb(HELP_RGB, 0.55f * pulse);
+                int hi = Batch.argb(HELP_RGB, 0f);
+                b.v(m, x0, h.y(), z0, lo); b.v(m, x1, h.y(), z1, lo); b.v(m, x1, h.y() + hgt, z1, hi);
+                b.v(m, x0, h.y(), z0, lo); b.v(m, x1, h.y() + hgt, z1, hi); b.v(m, x0, h.y() + hgt, z0, hi);
+            }
+        }
+        b.flush();
+        Batch.end();
     }
 
     private static final int R = 8;       // радиус ромба (px GUI)
@@ -132,6 +241,11 @@ public final class FriendMarksModule extends Module implements WaypointSource {
             String who = m.mine() ? "Я" : m.ownerName();
             String name = m.label().isEmpty() ? who : who + ": " + m.label();
             out.add(new WaypointSource.Waypoint(m.x(), m.y(), m.z(), name, FriendLink.colorFor(m.ownerName()), false));
+        }
+        if (showHelp.value) {
+            for (FriendLink.Help h : FriendLink.helpsHere(mc)) {
+                out.add(new WaypointSource.Waypoint(h.x(), h.y(), h.z(), "Помощь: " + h.ownerName() + "  " + hpText(hpOf(mc, h)), HELP_RGB, false));
+            }
         }
         return out;
     }

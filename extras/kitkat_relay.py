@@ -65,6 +65,7 @@ PRESENCE_TTL = 20        # «онлайн», если /sync был не стар
 PRESENCE_KEEP = 600      # дольше 10 минут запись о присутствии не храним
 REQ_TTL = 120            # должно совпадать с REQ_TTL_S в клиенте
 MARK_TTL = 1800          # метка живёт 30 минут (или пока игрок не уберёт)
+HELP_TTL = 600           # метка помощи живёт 10 минут; должно совпадать с HELP_TTL_S в клиенте
 MAX_FRIENDS = 100
 MAX_MARKS = 8
 MAX_REQS_PER_TARGET = 20
@@ -83,6 +84,7 @@ EMOTERS = {}    # uuid -> запись присутствия, у кого се�
 PRESENCE = {}   # uuid -> {uuid, name, server, dim, share, x, y, z, ts}
 REQS = {}       # uuid получателя -> {uuid отправителя: {name, ts}}
 MARKS = {}      # uuid владельца -> [{id, owner_name, server, dim, x, y, z, label, ts}]
+HELPS = {}      # uuid того, кто зовёт на помощь -> {id, owner_name, server, dim, anarchy, x, y, z, hp, max_hp, ts}. Одна метка на игрока: новый вызов заменяет прежний
 NOTICES = {}    # uuid -> [{type, name}]  (отдаются один раз при следующем /sync)
 RATE = {}       # (вид, ключ) -> [время запросов]
 
@@ -223,6 +225,8 @@ def purge_friends(now):
         MARKS[o] = [m for m in MARKS[o] if now - m["ts"] <= MARK_TTL]
         if not MARKS[o]:
             del MARKS[o]
+    for o in [o for o, h in HELPS.items() if now - h["ts"] > HELP_TTL]:
+        del HELPS[o]
     for k in list(RATE):
         if not any(now - t < 60 for t in RATE[k]):
             del RATE[k]
@@ -268,6 +272,15 @@ def fnum(o, k):
         return 0.0
     return v if math.isfinite(v) else 0.0
 
+
+
+def parse_hp(o):
+    """(hp, max_hp) из тела запроса; (None, None), если клиент не прислал здоровье."""
+    if "hp" not in o:
+        return None, None
+    hp = max(0.0, min(2048.0, fnum(o, "hp")))
+    mh = max(0.0, min(2048.0, fnum(o, "max_hp")))
+    return hp, mh
 
 
 def clean(s):
@@ -478,7 +491,7 @@ class Handler(BaseHTTPRequestHandler):
         routes = {"/sync": self._do_sync, "/friend/request": self._do_friend_request,
                   "/friend/respond": self._do_friend_respond, "/friend/remove": self._do_friend_remove,
                   "/mark": self._do_mark, "/mark/clear": self._do_mark_clear,
-                  "/chat/send": self._do_chat_send}
+                  "/chat/send": self._do_chat_send, "/help": self._do_help}
         if path in routes:
             return routes[path](now)
         return self._send(404)
@@ -640,6 +653,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400)
         uid, name = ident
         share = o.get("share") is True
+        hp, max_hp = parse_hp(o)       # здоровье клиент шлёт только пока у него висит метка помощи
         emote = None
         eo = o.get("emote")
         if isinstance(eo, dict) and EMOTE_ID_RE.match(str(eo.get("id", ""))):
@@ -655,7 +669,8 @@ class Handler(BaseHTTPRequestHandler):
             if uid not in PRESENCE and len(PRESENCE) >= MAX_PRESENCE:
                 return self._send(503)
             PRESENCE[uid] = {"uuid": uid, "name": name, "server": server, "dim": clean(o.get("dim", ""))[:60],
-                             "anarchy": clean(o.get("anarchy", ""))[:30], "share": share, "x": fnum(o, "x"), "y": fnum(o, "y"), "z": fnum(o, "z"), "ts": now, "emote": emote}
+                             "anarchy": clean(o.get("anarchy", ""))[:30], "share": share, "x": fnum(o, "x"), "y": fnum(o, "y"), "z": fnum(o, "z"), "ts": now, "emote": emote,
+                             "hp": hp, "max_hp": max_hp}
             if emote:
                 EMOTERS[uid] = PRESENCE[uid]
             else:
@@ -684,6 +699,18 @@ class Handler(BaseHTTPRequestHandler):
                         marks.append({"id": m["id"], "owner": owner, "owner_name": m["owner_name"], "server": m["server"],
                                       "dim": m["dim"], "anarchy": m.get("anarchy", ""), "x": m["x"], "y": m["y"], "z": m["z"],
                                       "label": m["label"]})
+            helps = []                                   # метки помощи друзей этой сети серверов (анархию сверяет клиент)
+            for owner in my_friends:
+                h = HELPS.get(owner)
+                if not h or now - h["ts"] > HELP_TTL or net_key(h["server"]) != net_key(server):
+                    continue
+                p = PRESENCE.get(owner)
+                live = p is not None and now - p["ts"] <= PRESENCE_TTL and p.get("hp") is not None
+                helps.append({"id": h["id"], "owner": owner, "owner_name": h["owner_name"], "server": h["server"],
+                              "dim": h["dim"], "anarchy": h["anarchy"], "x": h["x"], "y": h["y"], "z": h["z"],
+                              "age": int(now - h["ts"]),
+                              "hp": p["hp"] if live else (h["hp"] or 0.0),
+                              "max_hp": p["max_hp"] if live else (h["max_hp"] or 0.0)})
             notices = NOTICES.pop(uid, [])
             try:
                 ack = int(o.get("chat_ack", 0))
@@ -710,7 +737,7 @@ class Handler(BaseHTTPRequestHandler):
                 if p["uuid"] != uid and net_key(p["server"]) == net and len(emotes) < 100:
                     emotes.append({"uuid": p["uuid"], "name": p["name"], "id": e["id"], "seq": e["seq"],
                                    "age": int(e["age"] + (now - p["ts"]) * 1000)})
-        self._send(200, {"friends": friends, "requests": requests, "marks": marks, "notices": notices, "chat": chat, "emotes": emotes})
+        self._send(200, {"friends": friends, "requests": requests, "marks": marks, "helps": helps, "notices": notices, "chat": chat, "emotes": emotes})
 
     def _do_friend_request(self, now):
         o = self._json()
@@ -827,6 +854,26 @@ class Handler(BaseHTTPRequestHandler):
             lst.append(mark)
             del lst[:-MAX_MARKS]
         self._send(200, {"id": mark["id"]})
+
+    def _do_help(self, now):
+        o = self._json()
+        if o is None:
+            return
+        ident = parse_ident(o)
+        server = clean(o.get("server", "")).lower()[:100]
+        if ident is None or not server:
+            return self._send(400)
+        uid, name = ident
+        hp, max_hp = parse_hp(o)
+        h = {"id": secrets.token_hex(4), "owner_name": name, "server": server, "dim": clean(o.get("dim", ""))[:60],
+             "anarchy": clean(o.get("anarchy", ""))[:30],
+             "x": max(-3e7, min(3e7, fnum(o, "x"))), "y": max(-4096.0, min(4096.0, fnum(o, "y"))),
+             "z": max(-3e7, min(3e7, fnum(o, "z"))), "hp": hp, "max_hp": max_hp, "ts": now}
+        with LOCK:
+            if rate("help", uid, now, 3):
+                return self._send(429)
+            HELPS[uid] = h             # новый вызов заменяет прежний, где бы тот ни был поставлен
+        self._send(200, {"id": h["id"]})
 
     def _do_mark_clear(self, now):
         o = self._json()

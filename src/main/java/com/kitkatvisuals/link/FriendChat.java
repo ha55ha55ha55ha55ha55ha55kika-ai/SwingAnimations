@@ -195,19 +195,27 @@ public final class FriendChat {
         }));
     }
 
-    /** Кнопка «Помощь»: шлёт друзьям, которые сейчас в сети, мой ник, сервер, анархию (если определилась) и координаты. */
+    /**
+     * Кнопка «Помощь»: ставит друзьям метку помощи на 10 минут (FriendLink.callHelp). Если реле старой версии,
+     * шлёт друзьям, которые сейчас в сети, текст: мой ник, сервер, анархию (если определилась) и координаты.
+     */
     public static void sendHelp(MinecraftClient c) {
         String server = c.player == null || c.world == null ? "" : FriendLink.serverKey(c);
         if (server.isEmpty()) {
             FriendLink.say(c, Text.literal("Позвать на помощь можно только на сервере.").formatted(Formatting.RED));
             return;
         }
-        List<FriendLink.Friend> targets = new ArrayList<>();
-        for (FriendLink.Friend f : FriendLink.friends()) if (f.online()) targets.add(f);
         if (FriendLink.friends().isEmpty()) {
             FriendLink.say(c, Text.literal("У тебя пока нет друзей: /friend add <ник>").formatted(Formatting.RED));
             return;
         }
+        List<FriendLink.Friend> targets = new ArrayList<>();
+        for (FriendLink.Friend f : FriendLink.friends()) if (f.online()) targets.add(f);
+        FriendLink.callHelp(c, targets.size(), () -> helpByChat(c, server, targets));
+    }
+
+    private static void helpByChat(MinecraftClient c, String server, List<FriendLink.Friend> targets) {
+        if (c.player == null) return;
         if (targets.isEmpty()) {
             FriendLink.say(c, Text.literal("Никого из друзей сейчас нет в сети.").formatted(Formatting.RED));
             return;
