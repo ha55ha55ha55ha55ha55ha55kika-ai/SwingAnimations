@@ -2,6 +2,7 @@ package com.kitkatvisuals.mixin;
 
 import com.kitkatvisuals.link.ClientLink;
 import com.kitkatvisuals.module.ClientLinkModule;
+import com.kitkatvisuals.module.FriendHighlightModule;
 import com.kitkatvisuals.module.ModuleManager;
 import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.network.PlayerListEntry;
@@ -17,11 +18,20 @@ public abstract class PlayerListHudMixin {
     @Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true, require = 0)
     private void swa$badge(PlayerListEntry entry, CallbackInfoReturnable<Text> cir) {
         try {
-            ClientLinkModule m = ModuleManager.clientLink;
-            if (m == null || !m.isEnabled()) return;
             java.util.UUID id = entry.getProfile().getId();
             Text r = cir.getReturnValue();
             boolean changed = false;
+            // подсветка друзей: ник друга цветом в TAB (до значка и титула)
+            Text friend = FriendHighlightModule.nick(r, id, true);
+            if (friend != r) {
+                r = friend;
+                changed = true;
+            }
+            ClientLinkModule m = ModuleManager.clientLink;
+            if (m == null || !m.isEnabled()) {
+                if (changed) cir.setReturnValue(r);
+                return;
+            }
             if (m.showTitles()) {
                 Text t = ClientLink.withTitle(r, id);
                 if (t != r) {

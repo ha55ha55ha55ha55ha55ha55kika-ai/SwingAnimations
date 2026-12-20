@@ -2,6 +2,7 @@ package com.kitkatvisuals.mixin;
 
 import com.kitkatvisuals.link.ClientLink;
 import com.kitkatvisuals.module.ClientLinkModule;
+import com.kitkatvisuals.module.FriendHighlightModule;
 import com.kitkatvisuals.module.ModuleManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
@@ -18,10 +19,19 @@ public abstract class PlayerDisplayNameMixin {
         try {
             PlayerEntity self = (PlayerEntity) (Object) this;
             if (!self.getWorld().isClient) return;
-            ClientLinkModule m = ModuleManager.clientLink;
-            if (m == null || !m.isEnabled()) return;
             Text r = cir.getReturnValue();
             boolean changed = false;
+            // подсветка друзей: ник друга цветом (до значка и титула, чтобы они сохранили свой вид)
+            Text friend = FriendHighlightModule.nick(r, self.getUuid(), false);
+            if (friend != r) {
+                r = friend;
+                changed = true;
+            }
+            ClientLinkModule m = ModuleManager.clientLink;
+            if (m == null || !m.isEnabled()) {
+                if (changed) cir.setReturnValue(r);
+                return;
+            }
             if (m.showTitles()) {
                 Text t = ClientLink.withTitle(r, self.getUuid());
                 if (t != r) {

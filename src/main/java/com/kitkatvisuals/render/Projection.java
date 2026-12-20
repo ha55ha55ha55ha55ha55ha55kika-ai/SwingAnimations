@@ -25,6 +25,9 @@ public final class Projection {
 
     public static boolean valid() { return valid; }
 
+    /** Позиция камеры последнего кадра (для проверки прямой видимости). */
+    public static Vec3d camPos() { return new Vec3d(cx, cy, cz); }
+
     public static double distanceSq(double x, double y, double z) {
         double dx = x - cx, dy = y - cy, dz = z - cz;
         return dx * dx + dy * dy + dz * dz;

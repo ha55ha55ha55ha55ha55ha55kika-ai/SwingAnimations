@@ -68,6 +68,7 @@ public final class ModuleManager {
     public static TotemEffectModule totemEffect;
     public static RecordModule recorder;
     public static FriendMarksModule friendMarks;
+    public static FriendHighlightModule friendHighlight;
     public static EmotesModule emotes;
     private static final Map<String, Integer> RENDER_ERRORS = new LinkedHashMap<>();
     private static final int MAX_RENDER_ERRORS = 5;
@@ -186,6 +187,8 @@ public final class ModuleManager {
         MODULES.add(recorder);
         friendMarks = new FriendMarksModule();
         MODULES.add(friendMarks);
+        friendHighlight = new FriendHighlightModule();
+        MODULES.add(friendHighlight);
         com.kitkatvisuals.gui.HudLayout.load();
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (!(screen instanceof ChatScreen)) return;

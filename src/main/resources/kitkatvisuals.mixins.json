@@ -53,7 +53,12 @@
     "ArmorColorMixin",
     "ModelColorMixin",
     "TotemFloatingItemMixin",
-    "RecordFrameMixin"
+    "RecordFrameMixin",
+    "FriendStateMixin",
+    "FriendFlagMixin",
+    "FriendArmorMixin",
+    "FriendGlowRendererMixin",
+    "FriendGlowModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1
