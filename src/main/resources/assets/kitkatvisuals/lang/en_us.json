@@ -889,5 +889,7 @@
   "kitkatvisuals.setting.friend_marks.help": "Friends' help marks",
   "kitkatvisuals.setting.friend_marks.help_nav": "Navigation card to help mark",
   "kitkatvisuals.module.actions": "Quick Actions",
-  "kitkatvisuals.ui.open_actions": "Quick actions..."
+  "kitkatvisuals.ui.open_actions": "Quick actions...",
+  "kitkatvisuals.cosmetic.duck_hat": "Duck hat",
+  "kitkatvisuals.cosmetic.sleeping_cat": "Sleeping cat"
 }

@@ -1085,5 +1085,7 @@
   "kitkatvisuals.setting.friend_marks.help": "Метки помощи друзей",
   "kitkatvisuals.setting.friend_marks.help_nav": "Карточка навигации к метке помощи",
   "kitkatvisuals.module.actions": "Быстрые действия",
-  "kitkatvisuals.ui.open_actions": "Быстрые действия..."
+  "kitkatvisuals.ui.open_actions": "Быстрые действия...",
+  "kitkatvisuals.cosmetic.duck_hat": "Уточка",
+  "kitkatvisuals.cosmetic.sleeping_cat": "Спящая кошка"
 }

@@ -29,6 +29,7 @@ public final class WardrobeScreen extends Screen {
     private static final int BTN_H = 18;
     private static final int GAP = 3;
     private static final int FULL_LIGHT = 0xF000F0;
+    private static final Identifier STEVE_SKIN = Identifier.of("minecraft", "textures/entity/player/wide/steve.png");
 
     private static final String[] SLIDER_LABELS = {"Размер", "Смещение X (вправо)", "Смещение Y (вверх)", "Смещение Z (назад)"};
     private static final float[] SLIDER_MIN = {CosmeticState.SCALE_MIN, CosmeticState.POS_MIN, CosmeticState.POS_MIN, CosmeticState.POS_MIN};
@@ -220,10 +221,10 @@ public final class WardrobeScreen extends Screen {
     /** 3D-превью: скин + надетая косметика, слой GUI без освещения и тумана, порядок отрисовки по глубине. */
     private void drawPreview(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null) return;
-        var skin = mc.player.getSkinTextures();
-        Identifier skinTex = skin.texture();
-        boolean slim = String.valueOf(skin.model()).equalsIgnoreCase("SLIM");
+        // вне мира (главное меню) игрока нет: показываем стандартного Стива, чтобы превью и косметика были видны всегда
+        var skin = mc.player != null ? mc.player.getSkinTextures() : null;
+        Identifier skinTex = skin != null ? skin.texture() : STEVE_SKIN;
+        boolean slim = skin != null && String.valueOf(skin.model()).equalsIgnoreCase("SLIM");
 
         float s = (vh - 28) / 40f * zoom; // модель ~34 пикселя в высоту (с крыльями выше)
         MatrixStack ms = ctx.getMatrices();

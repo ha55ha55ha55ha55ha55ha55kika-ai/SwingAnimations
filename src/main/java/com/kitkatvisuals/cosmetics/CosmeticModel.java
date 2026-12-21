@@ -21,7 +21,7 @@ import java.util.Optional;
  */
 public final class CosmeticModel {
     /** Список косметики. Чтобы добавить новую, положите <id>.json и текстуры в assets и допишите id сюда. */
-    public static final String[] IDS = {"fallen_angel_wings", "angel_halo", "dragon_wings", "backpack", "diamond_sword_back", "wheelchair"};
+    public static final String[] IDS = {"fallen_angel_wings", "angel_halo", "dragon_wings", "backpack", "diamond_sword_back", "wheelchair", "duck_hat", "sleeping_cat"};
     private static List<CosmeticModel> all;
 
     public final String id;
