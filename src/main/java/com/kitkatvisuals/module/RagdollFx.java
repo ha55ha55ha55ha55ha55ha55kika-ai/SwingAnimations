@@ -99,7 +99,7 @@ final class RagdollFx {
         EntityModel model = lr.getModel();
         model.setAngles(state);                       // поза смерти, как её рисует ванилла
         ModelPart root = model.getRootPart();
-        Identifier tex = r.getTexture(state);
+        Identifier tex = lr.getTexture(state);
         int light = mc.getEntityRenderDispatcher().getLight(le, 0f);
 
         // мир <- модель: сдвиг к позиции, поворот по телу, переворот (модель ванили перевёрнута по Y), подъём до ног
