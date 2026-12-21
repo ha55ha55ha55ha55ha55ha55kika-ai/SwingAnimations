@@ -98,7 +98,8 @@ public final class CosmeticModel {
         return null;
     }
 
-    private static CosmeticModel load(String id) {
+    /** Загрузка модели по id из ресурсов (и без записи в список гардероба): для эффектов вроде дрона. */
+    public static CosmeticModel load(String id) {
         try {
             Optional<Resource> res = MinecraftClient.getInstance().getResourceManager()
                     .getResource(Identifier.of(KitKatVisualsClient.MOD_ID, "cosmetics/" + id + ".json"));
@@ -129,7 +130,8 @@ public final class CosmeticModel {
                         bones[i] = new CosmeticPose.Bone(b.get("n").getAsString(), b.get("p").getAsInt(),
                                 floats(b.getAsJsonArray("pv"), 3), floats(b.getAsJsonArray("r"), 3), qq,
                                 keys(b, "ar"), b.has("ir") && "c".equals(b.get("ir").getAsString()),
-                                keys(b, "as"), b.has("is") && "c".equals(b.get("is").getAsString()));
+                                keys(b, "as"), b.has("is") && "c".equals(b.get("is").getAsString()),
+                                keys(b, "ap"), b.has("ip") && "c".equals(b.get("ip").getAsString()));
                     }
                     if (o.has("len")) animLen = Math.max(0.05f, o.get("len").getAsFloat());
                     if (o.has("loop")) animLoop = o.get("loop").getAsBoolean();

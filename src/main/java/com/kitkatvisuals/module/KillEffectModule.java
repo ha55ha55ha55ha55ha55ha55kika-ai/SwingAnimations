@@ -96,9 +96,11 @@ public final class KillEffectModule extends Module {
         long t0;
     }
 
-    private final Setting.Mode effect = add(new Setting.Mode("effect", "Effect", "Gore", "Freeze", "Burn", "Telekinesis"));
+    private final Setting.Mode effect = add(new Setting.Mode("effect", "Effect", "Gore", "Freeze", "Burn", "Telekinesis", "Shahed"));
+    /** Шахед: дрон врезается в убитого, тело разлетается по частям модели (см. ShahedFx и RagdollFx). */
+    private final ShahedFx shahed = new ShahedFx();
     private final Setting.Num fxSpeed = add(new Setting.Num("fx_speed", "Effect speed", 1f, 0.5f, 2f, 0.1f)
-            .<Setting.Num>visibleWhen(() -> !this.effect.is("Gore")));
+            .<Setting.Num>visibleWhen(() -> this.effect.is("Freeze") || this.effect.is("Burn") || this.effect.is("Telekinesis")));
     private final Setting.Bool playersOnly = add(new Setting.Bool("players_only", "Players only", false));
     private final Setting.Mode scope = add(new Setting.Mode("scope", "Kills", "Mine", "Nearby"));
     private final Setting.Num range = add(new Setting.Num("range", "Max distance", 24f, 8f, 64f, 4f));
@@ -157,6 +159,7 @@ public final class KillEffectModule extends Module {
         screenDrops.clear();
         splats.clear();
         fx.clear();
+        shahed.clear();
     }
 
     public boolean isHidden(Entity e) {
@@ -164,7 +167,7 @@ public final class KillEffectModule extends Module {
     }
 
     @Override
-    public boolean wantsWorldRender() { return !parts.isEmpty() || !drops.isEmpty() || !puddles.isEmpty() || fx.active(); }
+    public boolean wantsWorldRender() { return !parts.isEmpty() || !drops.isEmpty() || !puddles.isEmpty() || fx.active() || shahed.active(); }
 
     // ---------------- события ----------------
 
@@ -180,6 +183,10 @@ public final class KillEffectModule extends Module {
             if (t == null || now - t > 4500L) return;
         }
         if (playersOnly.value && !(le instanceof PlayerEntity)) return;
+        if (effect.is("Shahed")) {
+            spawnShahed(le, mc, now);
+            return;
+        }
         if (!effect.is("Gore")) {
             spawnFx(le, mc, now);
             return;
@@ -198,6 +205,12 @@ public final class KillEffectModule extends Module {
         fx.spawn(type, id, le.getX(), le.getY(), le.getZ(), (float) Math.toRadians(le.getBodyYaw()),
                 le.getWidth(), le.getHeight(), kx / kl, kz / kl, light, fxSpeed.value);
         hidden.put(le.getId(), now + KillFx.duration(type, fxSpeed.value) * 50L + 400L);
+    }
+
+    /** Шахед: дрон врезается в убитого, тело разлетается по своим частям модели (RagdollFx). Ваниль скрывается. */
+    private void spawnShahed(LivingEntity le, MinecraftClient mc, long now) {
+        shahed.spawn(le, mc, now);
+        hidden.put(le.getId(), now + 6200L);
     }
 
     static boolean humanoid(String id) { return HUMANOIDS.contains(id); }
@@ -392,6 +405,7 @@ public final class KillEffectModule extends Module {
 
     @Override
     public void tick(MinecraftClient mc) {
+        shahed.tick(mc);
         World w = mc.world;
         if (w == null) return;
         long now = System.currentTimeMillis();
@@ -514,6 +528,7 @@ public final class KillEffectModule extends Module {
         long now = c.now;
         float td = c.tickDelta;
         Vec3d cam = c.camera.getPos();
+        shahed.render(c);
 
         if (!puddles.isEmpty()) {
             long life = (long) (puddleLife.value * 1000f);

@@ -157,21 +157,21 @@ def main():
                 continue
             for kf in an.get("keyframes", []):
                 ch = kf.get("channel")
-                if ch not in ("rotation", "scale"):
-                    print("  пропущен канал", ch, "у", b["n"], "(поддерживаются rotation и scale)", file=sys.stderr)
+                if ch not in ("rotation", "scale", "position"):
+                    print("  пропущен канал", ch, "у", b["n"], "(поддерживаются rotation, scale и position)", file=sys.stderr)
                     continue
                 dp = kf["data_points"][0]
                 try:
-                    vals = [float(dp.get(k, 0 if ch == "rotation" else 1)) for k in "xyz"]
+                    vals = [float(dp.get(k, 1 if ch == "scale" else 0)) for k in "xyz"]
                 except (TypeError, ValueError):
                     print("  пропущен кадр с формулой у", b["n"], file=sys.stderr)
                     continue
-                key = "ar" if ch == "rotation" else "as"
+                key = {"rotation": "ar", "scale": "as", "position": "ap"}[ch]
                 b.setdefault(key, []).append([round(kf["time"], 4)] + [round(v, 4) for v in vals])
                 b["i" + key[1]] = "c" if kf.get("interpolation") == "catmullrom" else "l"
                 n_kf += 1
         for b in bones:
-            for key in ("ar", "as"):
+            for key in ("ar", "as", "ap"):
                 if key in b:
                     b[key].sort(key=lambda k: k[0])
             b["q"] = fmt(b["q"])

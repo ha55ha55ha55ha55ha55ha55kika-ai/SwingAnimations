@@ -15,11 +15,12 @@ public final class CosmeticPose {
         public final float[] rot;
         public final float[] quads;
         /** Ключевые кадры {время, x, y, z}; null, если канала нет. */
-        public final float[][] rotKeys, scaleKeys;
-        public final boolean rotCatmull, scaleCatmull;
+        public final float[][] rotKeys, scaleKeys, posKeys;
+        public final boolean rotCatmull, scaleCatmull, posCatmull;
 
         public Bone(String name, int parent, float[] pivot, float[] rot, float[] quads,
-                    float[][] rotKeys, boolean rotCatmull, float[][] scaleKeys, boolean scaleCatmull) {
+                    float[][] rotKeys, boolean rotCatmull, float[][] scaleKeys, boolean scaleCatmull,
+                    float[][] posKeys, boolean posCatmull) {
             this.name = name;
             this.parent = parent;
             this.pivot = pivot;
@@ -29,6 +30,8 @@ public final class CosmeticPose {
             this.rotCatmull = rotCatmull;
             this.scaleKeys = scaleKeys;
             this.scaleCatmull = scaleCatmull;
+            this.posKeys = posKeys;
+            this.posCatmull = posCatmull;
         }
     }
 
@@ -152,7 +155,8 @@ public final class CosmeticPose {
             float rx = b.rot[0] + v[0], ry = b.rot[1] + v[1], rz = b.rot[2] + v[2];
             sample(b.scaleKeys, b.scaleCatmull, t, len, loop, one, v);
             float sx = v[0], sy = v[1], sz = v[2];
-            translate(m, b.pivot[0], b.pivot[1], b.pivot[2], tmp);
+            sample(b.posKeys, b.posCatmull, t, len, loop, zero, v);   // смещение группы (как в Blockbench, пиксели)
+            translate(m, b.pivot[0] + v[0], b.pivot[1] + v[1], b.pivot[2] + v[2], tmp);
             rotZ(m, rz, tmp);
             rotY(m, ry, tmp);
             rotX(m, rx, tmp);
