@@ -325,7 +325,7 @@ public final class WardrobeScreen extends Screen {
             ctx.draw(); // сначала дорисовать уже накопленные панели, иначе они лягут поверх модели
             ctx.enableScissor(rx, ry, rx + rw, ry + rh);
             try {
-                VertexConsumerProvider.Immediate vcp = ctx.getVertexConsumers();
+                VertexConsumerProvider.Immediate vcp = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
                 List<Part> order = new ArrayList<>(parts);
                 order.sort((a, b) -> Float.compare(
                         CosmeticMesh.center(m, a.q(), a.ax(), a.ay(), a.az(), a.sc(), a.ox(), a.oy(), a.oz())[2],
