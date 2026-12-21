@@ -11,7 +11,7 @@ import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.model.EntityModel;
-import net.minecraft.client.render.entity.state.EntityRenderState;
+import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Identifier;
@@ -94,7 +94,7 @@ final class RagdollFx {
     static RagdollFx capture(LivingEntity le, MinecraftClient mc, long now, double ix, double iy, double iz) {
         EntityRenderer r = mc.getEntityRenderDispatcher().getRenderer(le);
         if (!(r instanceof LivingEntityRenderer lr)) return null;
-        EntityRenderState state = r.createRenderState();
+        LivingEntityRenderState state = (LivingEntityRenderState) r.createRenderState();
         r.updateRenderState(le, state, 0f);
         EntityModel model = lr.getModel();
         model.setAngles(state);                       // поза смерти, как её рисует ванилла
