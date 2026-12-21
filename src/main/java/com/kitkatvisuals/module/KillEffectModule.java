@@ -209,8 +209,8 @@ public final class KillEffectModule extends Module {
 
     /** Шахед: дрон врезается в убитого, тело разлетается по своим частям модели (RagdollFx). Ваниль скрывается. */
     private void spawnShahed(LivingEntity le, MinecraftClient mc, long now) {
-        shahed.spawn(le, mc, now);
-        hidden.put(le.getId(), now + 6200L);
+        // ваниль скрываем только если тело реально разобрано на части, иначе остаётся обычный труп
+        if (shahed.spawn(le, mc, now)) hidden.put(le.getId(), now + 6200L);
     }
 
     static boolean humanoid(String id) { return HUMANOIDS.contains(id); }

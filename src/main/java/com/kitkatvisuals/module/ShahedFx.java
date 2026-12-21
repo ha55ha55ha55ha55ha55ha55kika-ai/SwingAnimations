@@ -5,7 +5,9 @@ import com.kitkatvisuals.cosmetics.CosmeticModel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import com.kitkatvisuals.KitKatVisualsClient;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.text.Text;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -35,8 +37,10 @@ final class ShahedFx {
         bodies.clear();
     }
 
-    /** Новый удар: дрон и разбор тела. Если у сущности нет модели, остаётся один дрон. */
-    void spawn(LivingEntity le, MinecraftClient mc, long now) {
+    private static boolean reported;
+
+    /** Новый удар: дрон и разбор тела. Возвращает true, если тело разобрано на части (тогда ваниль можно скрыть). */
+    boolean spawn(LivingEntity le, MinecraftClient mc, long now) {
         double x = le.getX(), z = le.getZ();
         double impactY = le.getY() + le.getHeight() * 0.55;
         double dx = mc.player.getX() - x, dz = mc.player.getZ() - z;
@@ -45,11 +49,25 @@ final class ShahedFx {
         if (drones.size() >= MAX) drones.remove(0);
         drones.add(new Drone(x, impactY, z, (float) (dx / l), (float) (dz / l), now));
 
-        RagdollFx body = RagdollFx.capture(le, mc, now, x, impactY, z);
-        if (body != null) {
-            if (bodies.size() >= MAX) bodies.remove(0);
-            bodies.add(body);
+        RagdollFx body = null;
+        String why = "";
+        try {
+            body = RagdollFx.capture(le, mc, now, x, impactY, z);
+            if (body == null) why = RagdollFx.lastReason;
+        } catch (Throwable t) {
+            why = t.toString();
+            KitKatVisualsClient.LOGGER.warn("Шахед: не удалось разобрать модель на части", t);
         }
+        if (!reported && mc.inGameHud != null) {   // один раз за сессию: видно, сработал ли разбор
+            reported = true;
+            String msg = body != null ? "Шахед: тело разобрано на " + body.pieceCount() + " частей"
+                    : "Шахед: тело не разобрано (" + why + ")";
+            mc.inGameHud.getChatHud().addMessage(Text.literal(msg));
+        }
+        if (body == null) return false;
+        if (bodies.size() >= MAX) bodies.remove(0);
+        bodies.add(body);
+        return true;
     }
 
     private static CosmeticModel drone() {

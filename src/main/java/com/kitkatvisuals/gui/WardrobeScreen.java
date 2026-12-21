@@ -1,5 +1,6 @@
 package com.kitkatvisuals.gui;
 
+import com.kitkatvisuals.KitKatVisualsClient;
 import com.kitkatvisuals.cosmetics.CosmeticMesh;
 import com.kitkatvisuals.cosmetics.CosmeticModel;
 import com.kitkatvisuals.cosmetics.CosmeticState;
@@ -15,6 +16,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -49,6 +51,11 @@ public final class WardrobeScreen extends Screen {
     private int vx, vy, vw, vh;
     private int px, py, pw, ph;
     private int listY, slidersY, sliderStep, btnY, btnW;
+    /** Сетка карточек: число колонок, размеры карточки. */
+    private int cols = 2, tileW = 60, tileH = 64;
+    /** Последняя ошибка 3D-рендера (показывается на экране) и число квадов в основной сцене. */
+    private String sceneError;
+    private int lastQuads;
 
     public WardrobeScreen(Screen parent, CosmeticsModule module) {
         super(Text.literal("Wardrobe"));
@@ -70,7 +77,12 @@ public final class WardrobeScreen extends Screen {
         listY = py + 26;
         btnY = py + ph - 10 - BTN_H;
         btnW = (pw - 24 - GAP) / 2;
-        slidersY = listY + items.size() * (ROW_H + 2) + 10;
+        cols = Math.max(2, Math.min(4, (pw - 24 + GAP) / 70));
+        tileW = (pw - 24 - (cols - 1) * GAP) / cols;
+        int rows = Math.max(1, (items.size() + cols - 1) / cols);
+        int freeForTiles = (btnY - 6) - listY - 4 * 16 - 10;   // под ползунки оставляем минимум 4 строки
+        tileH = MathHelper.clamp(freeForTiles / rows - GAP, 44, 72);
+        slidersY = listY + rows * (tileH + GAP) + 6;
         int avail = btnY - 6 - slidersY;
         sliderStep = Math.max(16, Math.min(26, avail / 4));
     }
@@ -120,6 +132,7 @@ public final class WardrobeScreen extends Screen {
         Ui.rect(ctx, vx, vy, vw, vh, 8, Ui.BG);
         Ui.outline(ctx, vx, vy, vw, vh, 8, Ui.OUTLINE);
         Hud.text(ctx, "Тяните, чтобы вращать. Колёсико: масштаб", vx + 8, vy + vh - 14, Ui.TEXT_DIM);
+        Hud.text(ctx, "Нажмите карточку справа: надеть или снять", vx + 8, vy + vh - 26, Ui.TEXT_DIM);
         drawPreview(ctx);
 
         // правая панель
@@ -133,15 +146,17 @@ public final class WardrobeScreen extends Screen {
         } else {
             for (int i = 0; i < items.size(); i++) {
                 CosmeticModel m = items.get(i);
-                CosmeticState s = module.state(m);
-                int ry = listY + i * (ROW_H + 2);
-                boolean hov = mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H;
-                Ui.rect(ctx, px + 12, ry, pw - 24, ROW_H, 5, hov ? Ui.FIELD_HOVER : Ui.FIELD);
-                Ui.outline(ctx, px + 12, ry, pw - 24, ROW_H, 5, i == sel ? Ui.ACCENT_LINE : Ui.OUTLINE);
-                int bx = px + 19, by = ry + (ROW_H - 10) / 2;
-                Ui.outline(ctx, bx, by, 10, 10, 2, s.equipped ? Ui.ACCENT : Ui.OUTLINE);
-                if (s.equipped) ctx.fill(bx + 3, by + 3, bx + 7, by + 7, Ui.ACCENT);
-                Hud.text(ctx, m.title(), px + 36, ry + (ROW_H - 8) / 2, s.equipped ? Ui.TEXT : Ui.TEXT_DIM);
+                CosmeticState st = module.state(m);
+                int tx = tileX(i), ty = tileY(i);
+                boolean hov = mx >= tx && mx < tx + tileW && my >= ty && my < ty + tileH;
+                Ui.rect(ctx, tx, ty, tileW, tileH, 5, hov ? Ui.FIELD_HOVER : Ui.FIELD);
+                Ui.outline(ctx, tx, ty, tileW, tileH, 5, i == sel ? Ui.ACCENT_LINE : (st.equipped ? Ui.ACCENT : Ui.OUTLINE));
+                drawTile(ctx, m, tx + 2, ty + 2, tileW - 4, tileH - 16);
+                if (st.equipped) {   // отметка «надето»
+                    Ui.rect(ctx, tx + tileW - 12, ty + 3, 9, 9, 2, Ui.ACCENT);
+                    ctx.fill(tx + tileW - 10, ty + 5, tx + tileW - 5, ty + 10, 0xFF101010);
+                }
+                Hud.text(ctx, fit(m.title(), tileW - 8), tx + 4, ty + tileH - 12, st.equipped ? Ui.TEXT : Ui.TEXT_DIM);
             }
 
             CosmeticModel cur = current();
@@ -218,59 +233,119 @@ public final class WardrobeScreen extends Screen {
         Hud.text(ctx, label, x + (btnW - Hud.w(label)) / 2, y + (BTN_H - 8) / 2, Ui.TEXT);
     }
 
-    /** 3D-превью: скин + надетая косметика, слой GUI без освещения и тумана, порядок отрисовки по глубине. */
+    // ---------------- 3D ----------------
+
+    private int tileX(int i) { return px + 12 + (i % cols) * (tileW + GAP); }
+
+    private int tileY(int i) { return listY + (i / cols) * (tileH + GAP); }
+
+    private static String fit(String t, int maxW) {
+        if (Hud.w(t) <= maxW) return t;
+        while (t.length() > 1 && Hud.w(t + "..") > maxW) t = t.substring(0, t.length() - 1);
+        return t + "..";
+    }
+
+    /** Часть сцены: текстура, квады и параметры косметики (для тела: масштаб 1, смещение 0). */
+    private record Part(Identifier tex, float[] q, float ax, float ay, float az, float sc, float ox, float oy, float oz) { }
+
+    /** Главное превью: скин (или Стив вне мира) и вся надетая косметика. */
     private void drawPreview(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        // вне мира (главное меню) игрока нет: показываем стандартного Стива, чтобы превью и косметика были видны всегда
         var skin = mc.player != null ? mc.player.getSkinTextures() : null;
         Identifier skinTex = skin != null ? skin.texture() : STEVE_SKIN;
         boolean slim = skin != null && String.valueOf(skin.model()).equalsIgnoreCase("SLIM");
-
-        float s = (vh - 28) / 40f * zoom; // модель ~34 пикселя в высоту (с крыльями выше)
-        MatrixStack ms = ctx.getMatrices();
-        ms.push();
-        ms.translate(vx + vw / 2f, vy + vh / 2f + 6f, 150f);
-        // вид спереди: вправо на экране = -X модели, вниз = -Y, к зрителю (больший z) = -Z модели
-        ms.scale(-s, -s, -s);
-        ms.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotationDegrees(pitch));
-        ms.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(yaw));
-        ms.translate(-8f, -16f, -8f);
-        Matrix4f m = ms.peek().getPositionMatrix();
-
-        ctx.draw(); // сначала дорисовать уже накопленные панели, иначе они лягут поверх модели
-        ctx.enableScissor(vx + 2, vy + 2, vx + vw - 2, vy + vh - 2);
-        VertexConsumerProvider.Immediate vcp = mc.getBufferBuilders().getEntityVertexConsumers();
-
-        // группы (тело и каждая косметика) рисуем от дальней к ближней, внутри группы квады тоже по глубине
-        record Group(float depth, Runnable draw) { }
-        List<Group> groups = new ArrayList<>();
         float[] base = SkinMesh.base(slim);
         float[] outer = SkinMesh.overlay(slim);
         float[] body = new float[base.length + outer.length];
         System.arraycopy(base, 0, body, 0, base.length);
         System.arraycopy(outer, 0, body, base.length, outer.length);
-        groups.add(new Group(CosmeticMesh.center(m, body, 0, 0, 0, 1f, 0, 0, 0)[2], () ->
-                CosmeticMesh.emitGui(vcp.getBuffer(RenderLayer.getGuiTextured(skinTex)), m, body, 0, 0, 0, 1f, 0, 0, 0)));
+
+        List<Part> parts = new ArrayList<>();
+        parts.add(new Part(skinTex, body, 0f, 0f, 0f, 1f, 0f, 0f, 0f));
         float animT = (System.currentTimeMillis() % 3_600_000L) / 1000f;
         for (CosmeticModel cm : items) {
             CosmeticState st = module.state(cm);
             if (!st.equipped) continue;
             float[] q = cm.animated() ? cm.poseCopy(animT) : cm.quads;      // крылья в превью тоже машут
-            float depth = CosmeticMesh.center(m, q, cm.ax, cm.ay, cm.az, st.scale, st.ox, st.oy, st.oz)[2];
-            groups.add(new Group(depth, () -> {
-                CosmeticMesh.emitGui(vcp.getBuffer(RenderLayer.getGuiTextured(cm.texture)), m, q, cm.ax, cm.ay, cm.az,
-                        st.scale, st.ox, st.oy, st.oz);
-                vcp.draw();
-            }));
+            parts.add(new Part(cm.texture, q, cm.ax, cm.ay, cm.az, st.scale, st.ox, st.oy, st.oz));
         }
-        groups.sort((a, b) -> Float.compare(a.depth(), b.depth())); // дальше = меньше z
-        for (Group g : groups) {
-            g.draw().run();
-            vcp.draw();
+        int quads = 0;
+        for (Part p : parts) quads += p.q().length / 20;
+        lastQuads = quads;
+        float s = (vh - 28) / 40f * zoom;   // тело 32 пикселя, с крыльями выше
+        drawScene(ctx, vx + 2, vy + 2, vw - 4, vh - 4, 6f, s, yaw, pitch, 8f, 16f, 8f, parts);
+
+        // диагностика: если 3D не видно, здесь причина
+        if (sceneError != null) {
+            Hud.text(ctx, fit("3D ошибка: " + sceneError, vw - 16), vx + 8, vy + 8, 0xFFFF6B6B);
+        } else {
+            String d = "3D: " + lastQuads + " квадов";
+            Hud.text(ctx, d, vx + vw - 8 - Hud.w(d), vy + 8, Ui.TEXT_DIM);
         }
-        ctx.draw();
-        ctx.disableScissor();
-        ms.pop();
+    }
+
+    /** Мини-превью карточки: одна косметика сама вращается; масштаб подгоняется под размер карточки. */
+    private void drawTile(DrawContext ctx, CosmeticModel cm, int rx, int ry, int rw, int rh) {
+        float[] r = cm.quads;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        for (int i = 0; i + 2 < r.length; i += 5) {
+            minX = Math.min(minX, r[i]);     maxX = Math.max(maxX, r[i]);
+            minY = Math.min(minY, r[i + 1]); maxY = Math.max(maxY, r[i + 1]);
+            minZ = Math.min(minZ, r[i + 2]); maxZ = Math.max(maxZ, r[i + 2]);
+        }
+        if (minX > maxX) return;
+        float ext = Math.max(1f, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
+        float s = Math.min(rw, rh) * 0.9f / ext;
+        float ang = (System.currentTimeMillis() % 12_000L) / 12_000f * 360f;
+        float animT = (System.currentTimeMillis() % 3_600_000L) / 1000f;
+        float[] q = cm.animated() ? cm.poseCopy(animT) : cm.quads;
+        List<Part> one = new ArrayList<>();
+        one.add(new Part(cm.texture, q, 0f, 0f, 0f, 1f, 0f, 0f, 0f));
+        drawScene(ctx, rx, ry, rw, rh, 0f, s, ang, 12f, (minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f, one);
+    }
+
+    /**
+     * Рисует части в прямоугольнике (rx, ry, rw, rh) на слое GUI. s: пикселей экрана на единицу модели;
+     * (cx, cy, cz): точка модели в центре прямоугольника. Части рисуются от дальней к ближней.
+     * Любая ошибка попадает в sceneError (виден на экране), экран не ломается.
+     */
+    private void drawScene(DrawContext ctx, int rx, int ry, int rw, int rh, float yOff, float s,
+                           float yawDeg, float pitchDeg, float cx, float cy, float cz, List<Part> parts) {
+        MatrixStack ms = ctx.getMatrices();
+        ms.push();
+        try {
+            ms.translate(rx + rw / 2f, ry + rh / 2f + yOff, 150f);
+            // вид спереди: вправо на экране = -X модели, вниз = -Y, к зрителю (больший z) = -Z модели
+            ms.scale(-s, -s, -s);
+            ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pitchDeg));
+            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(yawDeg));
+            ms.translate(-cx, -cy, -cz);
+            Matrix4f m = new Matrix4f(ms.peek().getPositionMatrix());
+            ctx.draw(); // сначала дорисовать уже накопленные панели, иначе они лягут поверх модели
+            ctx.enableScissor(rx, ry, rx + rw, ry + rh);
+            try {
+                VertexConsumerProvider.Immediate vcp = ctx.getVertexConsumers();
+                List<Part> order = new ArrayList<>(parts);
+                order.sort((a, b) -> Float.compare(
+                        CosmeticMesh.center(m, a.q(), a.ax(), a.ay(), a.az(), a.sc(), a.ox(), a.oy(), a.oz())[2],
+                        CosmeticMesh.center(m, b.q(), b.ax(), b.ay(), b.az(), b.sc(), b.ox(), b.oy(), b.oz())[2]));
+                for (Part p : order) {
+                    CosmeticMesh.emitGui(vcp.getBuffer(RenderLayer.getGuiTextured(p.tex())), m, p.q(),
+                            p.ax(), p.ay(), p.az(), p.sc(), p.ox(), p.oy(), p.oz());
+                    vcp.draw();
+                }
+                ctx.draw();
+            } finally {
+                ctx.disableScissor();
+            }
+            sceneError = null;
+        } catch (Throwable t) {
+            if (sceneError == null) KitKatVisualsClient.LOGGER.warn("Гардероб: ошибка 3D-рендера", t);
+            sceneError = t.toString();
+        } finally {
+            ms.pop();
+        }
     }
 
     // ---------------- ввод ----------------
@@ -333,16 +408,14 @@ public final class WardrobeScreen extends Screen {
             if (mx >= vx && mx < vx + vw && my >= vy && my < vy + vh) dragPreview = true;
             return true;
         }
-        // список
+        // карточки: нажатие выбирает и надевает или снимает
         for (int i = 0; i < items.size(); i++) {
-            int ry = listY + i * (ROW_H + 2);
-            if (mx >= px + 12 && mx < px + pw - 12 && my >= ry && my < ry + ROW_H) {
+            int tx = tileX(i), ty = tileY(i);
+            if (mx >= tx && mx < tx + tileW && my >= ty && my < ty + tileH) {
                 sel = i;
-                if (mx < px + 34) { // галочка: надеть или снять
-                    CosmeticState s = module.state(items.get(i));
-                    s.equipped = !s.equipped;
-                    module.save();
-                }
+                CosmeticState st = module.state(items.get(i));
+                st.equipped = !st.equipped;
+                module.save();
                 return true;
             }
         }

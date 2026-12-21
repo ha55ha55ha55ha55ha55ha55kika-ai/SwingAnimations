@@ -78,6 +78,12 @@ final class RagdollFx {
     private final Vector3f impact;
     private final Random rnd = new Random();
     private boolean launched;
+    private boolean renderFailed;
+
+    /** Почему последний снимок не получился (для отчёта в чат). */
+    static String lastReason = "";
+
+    int pieceCount() { return pieces.size(); }
 
     private RagdollFx(Identifier texture, int light, long t0, double ix, double iy, double iz) {
         this.texture = texture;
@@ -93,7 +99,10 @@ final class RagdollFx {
     @SuppressWarnings({"rawtypes", "unchecked"})
     static RagdollFx capture(LivingEntity le, MinecraftClient mc, long now, double ix, double iy, double iz) {
         EntityRenderer r = mc.getEntityRenderDispatcher().getRenderer(le);
-        if (!(r instanceof LivingEntityRenderer lr)) return null;
+        if (!(r instanceof LivingEntityRenderer lr)) {
+            lastReason = "рендерер " + r.getClass().getSimpleName() + " не рисует живую модель";
+            return null;
+        }
         LivingEntityRenderState state = (LivingEntityRenderState) r.createRenderState();
         r.updateRenderState(le, state, 0f);
         EntityModel model = lr.getModel();
@@ -110,7 +119,11 @@ final class RagdollFx {
                 .translate(0f, -1.501f, 0f);
         RagdollFx out = new RagdollFx(tex, light, now, ix, iy, iz);
         out.collect(root, base, "root");
-        return out.pieces.isEmpty() ? null : out;
+        if (out.pieces.isEmpty()) {
+            lastReason = "в модели нет частей с кубоидами";
+            return null;
+        }
+        return out;
     }
 
     /** Обход дерева частей: для каждой части с кубоидами — отдельное тело с матрицей её системы координат. */
@@ -165,9 +178,9 @@ final class RagdollFx {
         d.x += (rnd.nextFloat() - 0.5f) * 0.6f;
         d.z += (rnd.nextFloat() - 0.5f) * 0.6f;
         d.normalize();
-        float speed = 0.22f + rnd.nextFloat() * 0.18f;
+        float speed = 0.08f + rnd.nextFloat() * 0.08f;
         Vector3f v = new Vector3f(d).mul(speed);
-        v.y = 0.12f + rnd.nextFloat() * 0.18f;
+        v.y = 0.15f + rnd.nextFloat() * 0.15f;
         Vector3f axis = new Vector3f((float) rnd.nextGaussian(), (float) rnd.nextGaussian(), (float) rnd.nextGaussian());
         if (axis.lengthSquared() < 1e-6f) axis.set(0f, 1f, 0f);
         axis.normalize().mul(0.1f + rnd.nextFloat() * 0.2f);   // рад/тик
@@ -202,6 +215,19 @@ final class RagdollFx {
 
     /** Рисует каждую часть с её текущим переносом и вращением. Матрица c.m — камера, как у косметики. */
     void render(RenderContext c, VertexConsumerProvider.Immediate vcp) {
+        if (renderFailed) return;
+        try {
+            renderPieces(c, vcp);
+        } catch (Throwable t) {
+            renderFailed = true;
+            com.kitkatvisuals.KitKatVisualsClient.LOGGER.warn("Шахед: ошибка отрисовки частей тела", t);
+            if (c.mc.inGameHud != null) {
+                c.mc.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("Шахед: ошибка отрисовки частей: " + t));
+            }
+        }
+    }
+
+    private void renderPieces(RenderContext c, VertexConsumerProvider.Immediate vcp) {
         VertexConsumer vc = vcp.getBuffer(RenderLayer.getEntityCutoutNoCull(texture));
         for (Piece pc : pieces) {
             Matrix4f m = new Matrix4f().translate(pc.p).rotate(pc.q).mul(pc.rest0);
