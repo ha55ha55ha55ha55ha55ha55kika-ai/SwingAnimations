@@ -205,7 +205,22 @@ public class SettingsScreen extends Screen {
                                                E[] values, Supplier<E> get, Consumer<E> set) {
         return new UiButton(x, y, w, 20, UiButton.Kind.CHIP, () -> Text.translatable(labelKey),
                 () -> Text.translatable(prefix + get.get().name().toLowerCase(Locale.ROOT)), null,
-                () -> set.accept(values[(get.get().ordinal() + 1) % values.length]));
+                () -> {
+                    if (values.length <= 2 || client == null) {
+                        set.accept(values[(get.get().ordinal() + 1) % values.length]);
+                        return;
+                    }
+                    List<Text> names = new ArrayList<>();
+                    for (E v : values) names.add(Text.translatable(prefix + v.name().toLowerCase(Locale.ROOT)));
+                    Hand test = SwingLogic.previewHand;          // removed() сбрасывает «Тест», вернём после выбора
+                    client.setScreen(new DropdownScreen(this, Text.translatable(labelKey), names, get.get().ordinal(), i -> set.accept(values[i])) {
+                        @Override
+                        public void close() {
+                            super.close();
+                            SwingLogic.previewHand = test;
+                        }
+                    });
+                });
     }
 
     // ---------- screen plumbing ----------

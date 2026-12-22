@@ -15,7 +15,7 @@ import net.minecraft.sound.SoundCategory;
 /**
  * Music: мини-браузер для поиска песен и плеер прямо в игре. Окно открывается клавишей (по умолчанию M) или из ClickGUI;
  * на экране показывается плашка «сейчас играет» (её можно перетащить, открыв чат). Музыка идёт в отдельном потоке
- * через Java Sound и не затрагивает сервер. Источники: Deezer (превью 30 с, без настройки), Jamendo и Audius (полные треки).
+ * через Java Sound и не затрагивает сервер. Источники: Deezer (только официальные 30-секундные превью, без настройки), Archive (полные треки, без настройки), Jamendo и Audius (полные треки, нужен ключ).
  */
 public final class MusicModule extends Module {
     private static final String[] NAMES = Providers.ALL.stream().map(MusicProvider::name).toArray(String[]::new);

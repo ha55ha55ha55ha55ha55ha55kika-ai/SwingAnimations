@@ -159,6 +159,9 @@ public final class WardrobeScreen extends Screen {
                 Hud.text(ctx, fit(m.title(), tileW - 8), tx + 4, ty + tileH - 12, st.equipped ? Ui.TEXT : Ui.TEXT_DIM);
             }
 
+            if (items.isEmpty()) {
+                Hud.text(ctx, fit("Модели не загрузились: нет assets/kitkatvisuals/cosmetics", pw - 24), px + 12, listY, 0xFFFF6B6B);
+            }
             CosmeticModel cur = current();
             if (cur != null) {
                 CosmeticState s = module.state(cur);
@@ -313,6 +316,10 @@ public final class WardrobeScreen extends Screen {
     private void drawScene(DrawContext ctx, int rx, int ry, int rw, int rh, float yOff, float s,
                            float yawDeg, float pitchDeg, float cx, float cy, float cz, List<Part> parts) {
         MatrixStack ms = ctx.getMatrices();
+        // Отсечение включается ДО преобразований модели: DrawContext.enableScissor пересчитывает прямоугольник текущей матрицей,
+        // и после translate/scale/rotate он уезжает за экран, из-за чего вся 3D-сцена обрезается.
+        ctx.draw(); // сначала дорисовать уже накопленные панели, иначе они лягут поверх модели
+        ctx.enableScissor(rx, ry, rx + rw, ry + rh);
         ms.push();
         try {
             ms.translate(rx + rw / 2f, ry + rh / 2f + yOff, 150f);
@@ -322,9 +329,7 @@ public final class WardrobeScreen extends Screen {
             ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(yawDeg));
             ms.translate(-cx, -cy, -cz);
             Matrix4f m = new Matrix4f(ms.peek().getPositionMatrix());
-            ctx.draw(); // сначала дорисовать уже накопленные панели, иначе они лягут поверх модели
-            ctx.enableScissor(rx, ry, rx + rw, ry + rh);
-            try {
+            {
                 VertexConsumerProvider.Immediate vcp = MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
                 List<Part> order = new ArrayList<>(parts);
                 order.sort((a, b) -> Float.compare(
@@ -336,8 +341,6 @@ public final class WardrobeScreen extends Screen {
                     vcp.draw();
                 }
                 ctx.draw();
-            } finally {
-                ctx.disableScissor();
             }
             sceneError = null;
         } catch (Throwable t) {
@@ -345,6 +348,7 @@ public final class WardrobeScreen extends Screen {
             sceneError = t.toString();
         } finally {
             ms.pop();
+            ctx.disableScissor();
         }
     }
 

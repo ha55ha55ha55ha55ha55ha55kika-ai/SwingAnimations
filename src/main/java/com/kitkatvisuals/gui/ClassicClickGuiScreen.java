@@ -358,8 +358,21 @@ public class ClassicClickGuiScreen extends Screen {
                 ModuleManager.save();
             }
             case MODE -> {
-                ((Setting.Mode) r.setting).next();
-                ModuleManager.save();
+                Setting.Mode mode = (Setting.Mode) r.setting;
+                if (mode.modes.length <= 2 || client == null) {          // два варианта проще переключать тапом
+                    mode.next();
+                    ModuleManager.save();
+                } else {
+                    java.util.List<net.minecraft.text.Text> names = new java.util.ArrayList<>();
+                    for (String v : mode.modes) {
+                        names.add(net.minecraft.text.Text.translatableWithFallback(
+                                "kitkatvisuals.value." + v.toLowerCase(java.util.Locale.ROOT), v));
+                    }
+                    client.setScreen(new DropdownScreen(this, label(r), names, mode.index, i -> {
+                        mode.index = i;
+                        ModuleManager.save();
+                    }));
+                }
             }
             case BIND -> {
                 if (button == 1) {

@@ -228,6 +228,77 @@ public enum SwingMode implements SwingAnimation {
             Xf.rotX(m, -80f);
             Xf.rotY(m, 35f * side);
         }
+    },
+
+    /** Метеор: высокий замах за голову и удар сверху вниз. */
+    METEOR {
+        @Override
+        public void apply(MatrixStack m, float p, Arm arm, HandProfile s) {
+            float side = Xf.sign(arm);
+            float angle = p < 0.4f ? Xf.lerp(0f, 65f, Xf.smooth(p / 0.4f))
+                    : p < 0.65f ? Xf.lerp(65f, -110f, Xf.easeOutCubic((p - 0.4f) / 0.25f))
+                    : Xf.lerp(-110f, 0f, Xf.smooth((p - 0.65f) / 0.35f));
+            float a = Xf.bell(p);
+            Xf.translate(m, side * -0.10f * a, 0.16f * a, -0.20f * a);
+            Xf.rotX(m, angle * s.intensity);
+            Xf.rotZ(m, side * -12f * a);
+        }
+    },
+
+    /** Вертолёт: предмет поднимается и делает полный круг вокруг вертикальной оси. */
+    HELICOPTER {
+        @Override
+        public void apply(MatrixStack m, float p, Arm arm, HandProfile s) {
+            float side = Xf.sign(arm);
+            float a = Xf.bell(p);
+            Xf.translate(m, side * -0.14f * a, 0.14f * a, -0.10f * a);
+            Xf.rotY(m, side * 360f * Xf.smooth(p));
+            Xf.rotZ(m, side * -70f * a);
+        }
+    },
+
+    /** Сальто: полный переворот вперёд. */
+    BACKFLIP {
+        @Override
+        public void apply(MatrixStack m, float p, Arm arm, HandProfile s) {
+            float a = Xf.bell(p);
+            Xf.translate(m, 0f, 0.20f * a, -0.18f * a);
+            Xf.rotX(m, -360f * Xf.smooth(p));
+        }
+    },
+
+    /** Веер: широкий горизонтальный взмах туда и обратно. */
+    FAN {
+        @Override
+        public void apply(MatrixStack m, float p, Arm arm, HandProfile s) {
+            float side = Xf.sign(arm);
+            float a = Xf.bell(p);
+            float wave = (float) Math.sin(p * Math.PI * 2.0);
+            Xf.translate(m, side * -0.18f * a, 0.05f * a, -0.12f * a);
+            Xf.rotY(m, side * 75f * wave * s.intensity);
+            Xf.rotZ(m, side * -75f * a);
+            Xf.rotX(m, -20f * a);
+        }
+    },
+
+    /** Комбо: два быстрых укола и размашистый добивающий удар. */
+    COMBO {
+        @Override
+        public void apply(MatrixStack m, float p, Arm arm, HandProfile s) {
+            float side = Xf.sign(arm);
+            if (p < 0.5f) {
+                float q = Xf.bell((p % 0.25f) * 4f);
+                Xf.translate(m, 0f, 0f, -0.45f * q);
+                Xf.rotX(m, -55f * q);
+            } else {
+                float t = (p - 0.5f) * 2f;
+                float a = Xf.bell(t);
+                Xf.translate(m, side * -0.12f * a, 0.05f * a, -0.15f * a);
+                Xf.rotY(m, side * (Xf.smooth(t) - 0.5f) * -130f * a);
+                Xf.rotZ(m, side * -55f * a);
+                Xf.rotX(m, -45f * a);
+            }
+        }
     };
 
     public String translationKey() {

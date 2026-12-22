@@ -59,7 +59,9 @@
     "FriendFlagMixin",
     "FriendArmorMixin",
     "FriendGlowRendererMixin",
-    "FriendGlowModelMixin"
+    "FriendGlowModelMixin",
+    "AspectRatioMixin",
+    "HotbarMixin"
   ],
   "injectors": {
     "defaultRequire": 1

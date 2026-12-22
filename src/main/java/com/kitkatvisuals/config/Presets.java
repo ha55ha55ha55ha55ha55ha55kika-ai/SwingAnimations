@@ -20,6 +20,9 @@ public final class Presets {
                 1.0f, 0.2f, 0.1f, 0.6f, 0.8f, 0.3f, 0.2f));
         add("Standing", fine(new HandProfile(SwingMode.STANDING, 0.9f, Curve.EASE_OUT, 0.5f, 0f, 0f, 0f, 1.0f, true, false),
                 0.55f, 0.35f, 0.15f, 0.6f, 0.8f, 0.25f, 0.3f));
+        add("Meteor", new HandProfile(SwingMode.METEOR, 0.8f, Curve.LINEAR, 1f, 0f, 0f, 0f, 1.0f, true, true));
+        add("Helicopter", new HandProfile(SwingMode.HELICOPTER, 0.7f, Curve.LINEAR, 1f, 0f, 0f, 0f, 0.95f, true, false));
+        add("Combo", new HandProfile(SwingMode.COMBO, 0.7f, Curve.LINEAR, 1f, 0f, 0f, 0f, 1.0f, false, false));
         add("Showcase", new HandProfile(SwingMode.EXHIBITION, 0.7f, Curve.EASE_IN_OUT, 1f, 0f, 0.02f, 0f, 1.0f, true, true));
     }
 

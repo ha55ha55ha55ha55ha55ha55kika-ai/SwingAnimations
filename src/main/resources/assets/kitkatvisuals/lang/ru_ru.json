@@ -1087,5 +1087,12 @@
   "kitkatvisuals.module.actions": "Быстрые действия",
   "kitkatvisuals.ui.open_actions": "Быстрые действия...",
   "kitkatvisuals.cosmetic.duck_hat": "Уточка",
-  "kitkatvisuals.cosmetic.sleeping_cat": "Спящая кошка"
+  "kitkatvisuals.cosmetic.sleeping_cat": "Спящая кошка",
+  "key.kitkatvisuals.phone_open": "Телефон: открыть",
+  "kitkatvisuals.mode.meteor": "Метеор",
+  "kitkatvisuals.mode.helicopter": "Вертолёт",
+  "kitkatvisuals.mode.backflip": "Сальто",
+  "kitkatvisuals.mode.fan": "Веер",
+  "kitkatvisuals.mode.combo": "Комбо",
+  "kitkatvisuals.setting.target_hud.style": "Стиль"
 }

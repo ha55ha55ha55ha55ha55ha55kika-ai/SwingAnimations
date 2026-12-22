@@ -891,5 +891,12 @@
   "kitkatvisuals.module.actions": "Quick Actions",
   "kitkatvisuals.ui.open_actions": "Quick actions...",
   "kitkatvisuals.cosmetic.duck_hat": "Duck hat",
-  "kitkatvisuals.cosmetic.sleeping_cat": "Sleeping cat"
+  "kitkatvisuals.cosmetic.sleeping_cat": "Sleeping cat",
+  "key.kitkatvisuals.phone_open": "Phone: open",
+  "kitkatvisuals.mode.meteor": "Meteor",
+  "kitkatvisuals.mode.helicopter": "Helicopter",
+  "kitkatvisuals.mode.backflip": "Backflip",
+  "kitkatvisuals.mode.fan": "Fan",
+  "kitkatvisuals.mode.combo": "Combo",
+  "kitkatvisuals.setting.target_hud.style": "Style"
 }

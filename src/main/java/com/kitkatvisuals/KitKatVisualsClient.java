@@ -25,6 +25,7 @@ public final class KitKatVisualsClient implements ClientModInitializer {
         KeyBinds.register();
         com.kitkatvisuals.action.ActionHooks.init();
         com.kitkatvisuals.link.FriendLink.init();
+        com.kitkatvisuals.phone.Phone.init();
         com.kitkatvisuals.util.MenuGuard.checkAtStartup(); // если прошлый запуск завис на кастомном меню, оно отключается
         com.kitkatvisuals.gui.MenuSwitch.init();
         com.kitkatvisuals.gui.Tutorial.init();

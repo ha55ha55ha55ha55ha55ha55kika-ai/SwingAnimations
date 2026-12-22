@@ -19,7 +19,7 @@ public final class DeezerProvider implements MusicProvider {
 
     @Override public String keyHelp() { return ""; }
 
-    @Override public String note() { return "Any song, 30-second previews, no setup"; }
+    @Override public String note() { return "Any song, 30-second previews only (Deezer limit)"; }
 
     @Override
     public List<Track> search(String query, String key) throws IOException {

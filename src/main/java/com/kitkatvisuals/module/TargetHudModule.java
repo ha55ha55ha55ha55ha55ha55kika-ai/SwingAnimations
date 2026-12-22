@@ -26,6 +26,9 @@ public final class TargetHudModule extends Module {
     private static final int HEAD_SIZE = 22;
     private static final EquipmentSlot[] HANDS = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
 
+    private final Setting.Mode style = add(new Setting.Mode("style", "Style", "Neon", "Ring", "Segments", "Classic"));
+    private float ghost = 1f;           // «след урона»: белая полоса, догоняющая здоровье
+    private long ghostAt;
     private final Setting.Mode source = add(new Setting.Mode("source", "Target", "Attacked", "Crosshair", "Both"));
     private final Setting.Num hold = add(new Setting.Num("hold", "Hold time (ms)", 3000f, 500f, 8000f, 100f));
     private final Setting.Bool armor = add(new Setting.Bool("armor", "Armor", true));
@@ -72,6 +75,7 @@ public final class TargetHudModule extends Module {
         if (le != target) {
             target = le;
             hp.snap(frac(le));
+            ghost = frac(le);
             nameFor = null;
             shownHp = Float.NaN;
         }
@@ -110,8 +114,9 @@ public final class TargetHudModule extends Module {
         boolean extra = armor.value || hands.value;
         boolean showHead = head.value;
         float sc = scale.value;
-        int w = 124;
-        int h = extra ? 44 : 30;
+        boolean classic = style.is("Classic");
+        int w = classic ? 124 : style.is("Ring") ? 132 : 140;
+        int h = classic ? (extra ? 44 : 30) : (extra ? 54 : 40);
         int pad = showHead ? 4 + HEAD_SIZE + 5 : 6;
         int x = ctx.getScaledWindowWidth() / 2 + (int) offX.value;
         int y = ctx.getScaledWindowHeight() / 2 + (int) offY.value;
@@ -129,6 +134,16 @@ public final class TargetHudModule extends Module {
         m.translate(x, y, 0f);
         m.scale(sc, sc, 1f);
         m.translate(-x, -y, 0f);
+
+        float dt = Math.min(100L, now - ghostAt) / 1000f;
+        ghostAt = now;
+        ghost = hf >= ghost ? hf : Math.max(hf, ghost - dt * 0.6f);
+        if (!classic) {
+            drawStyled(ctx, e, x, y, w, h, hf, cur, abs, now);
+            m.pop();
+            HudLayout.pop(ctx, win, x, y, Math.round(w * sc), Math.round(h * sc));
+            return;
+        }
 
         Hud.panel(ctx, x, y, w, h);
         if (cur != shownHp || abs != shownAbs) {
@@ -173,6 +188,66 @@ public final class TargetHudModule extends Module {
         }
         m.pop();
         HudLayout.pop(ctx, win, x, y, Math.round(w * sc), Math.round(h * sc));
+    }
+
+    /** Стили Neon, Ring и Segments. Панель: голова, имя, здоровье; снизу по желанию броня и руки. */
+    private void drawStyled(DrawContext ctx, LivingEntity e, int x, int y, int w, int h, float hf, float cur, float abs, long now) {
+        int color = Hud.hpColor(hf);
+        float hue = (now % 4000L) / 4000f;
+        Ui.rect(ctx, x, y, w, h, 8, 0xE6101018);
+        if (style.is("Neon")) {                                   // переливающиеся верхняя и нижняя кромки
+            for (int i = 8; i < w - 8; i++) {
+                int c = 0xFF000000 | java.awt.Color.HSBtoRGB(hue + i / (float) w * 0.5f, 0.75f, 1f);
+                ctx.fill(x + i, y, x + i + 1, y + 2, c);
+                ctx.fill(x + i, y + h - 1, x + i + 1, y + h, c);
+            }
+        }
+        int hs = head.value ? 28 : 0;
+        int tx = x + 6 + (hs > 0 ? hs + (style.is("Ring") ? 12 : 7) : 0);
+        if (hs > 0) {
+            if (style.is("Ring")) {                               // круговая шкала здоровья вокруг головы
+                int cx = x + 6 + 3 + hs / 2;
+                int cy = y + 6 + hs / 2;
+                drawHead(ctx, e, cx - 10, cy - 10, 20);
+                for (int i = 0; i < 64; i++) {
+                    double ang = -Math.PI / 2 + i / 64.0 * Math.PI * 2;
+                    int dx = cx + (int) Math.round(Math.cos(ang) * 17);
+                    int dy = cy + (int) Math.round(Math.sin(ang) * 17);
+                    float at = i / 64f;
+                    ctx.fill(dx - 1, dy - 1, dx + 1, dy + 1, at < hf ? color : at < ghost ? 0xFFFFFFFF : 0x40FFFFFF);
+                }
+            } else {
+                drawHead(ctx, e, x + 6, y + 6, hs);
+            }
+        }
+        String num = String.format(Locale.ROOT, "%.1f", cur) + (abs > 0.05f ? String.format(Locale.ROOT, " +%.1f", abs) : "");
+        Hud.text(ctx, Ui.tr().trimToWidth(e.getName().getString(), x + w - 6 - tx), tx, y + 7, Ui.TEXT);
+        Hud.text(ctx, num + " HP", tx, y + 18, color);
+        int bw = x + w - 6 - tx;
+        if (style.is("Segments")) {                               // 10 делений по 10% здоровья
+            for (int i = 0; i < 10; i++) {
+                int a = tx + i * bw / 10;
+                int b = tx + (i + 1) * bw / 10 - 1;
+                ctx.fill(a, y + 29, b, y + 35, i < Math.ceil(hf * 10 - 0.001f) ? color : i < Math.ceil(ghost * 10 - 0.001f) ? 0xFFFFFFFF : 0x33FFFFFF);
+            }
+        } else if (style.is("Neon")) {
+            ctx.fill(tx, y + 29, tx + bw, y + 35, 0x33FFFFFF);
+            ctx.fill(tx, y + 29, tx + Math.round(bw * ghost), y + 35, 0xCCFFFFFF);
+            int fill = Math.round(bw * hf);
+            for (int i = 0; i < fill; i++) {
+                ctx.fill(tx + i, y + 29, tx + i + 1, y + 35, 0xFF000000 | java.awt.Color.HSBtoRGB(hue + i / (float) bw * 0.35f, 0.7f, 1f));
+            }
+        }
+        if (armor.value || hands.value) {
+            int ix = x + 6;
+            if (armor.value) {
+                for (EquipmentSlot slot : ARMOR) ix = slot(ctx, e.getEquippedStack(slot), ix, y + 39);
+            }
+            if (hands.value) {
+                if (armor.value) ix += 4;
+                for (EquipmentSlot slot : HANDS) ix = slot(ctx, e.getEquippedStack(slot), ix, y + 39);
+            }
+        }
     }
 
     /** Лицо игрока (слой лица + слой шапки из скина). Для не-игроков: тёмная плашка с «?». */

@@ -3,7 +3,7 @@ package com.kitkatvisuals.music;
 import java.util.List;
 
 public final class Providers {
-    public static final List<MusicProvider> ALL = List.of(new DeezerProvider(), new JamendoProvider(), new AudiusProvider());
+    public static final List<MusicProvider> ALL = List.of(new DeezerProvider(), new ArchiveProvider(), new JamendoProvider(), new AudiusProvider());
 
     private Providers() {}
 
