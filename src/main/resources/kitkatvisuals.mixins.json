@@ -25,6 +25,7 @@
     "InGameHudTitleMixin",
     "WorldMixin",
     "ClientWorldMixin",
+    "ClientWorldTimeMixin",
     "SimpleOptionMixin",
     "EntityLookMixin",
     "CameraMixin",

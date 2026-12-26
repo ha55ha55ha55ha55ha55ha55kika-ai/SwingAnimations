@@ -101,6 +101,44 @@ public final class FriendChat {
 
     public static int unread(UUID id) { return UNREAD.getOrDefault(id, 0); }
 
+    /** Переключатели мессенджера: сохраняются в config/kitkatvisuals_chat.txt («уведомления звук»). */
+    private static boolean notify = true, sound = true, prefsLoaded;
+
+    private static java.nio.file.Path prefsFile() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("kitkatvisuals_chat.txt");
+    }
+
+    private static void loadPrefs() {
+        if (prefsLoaded) return;
+        prefsLoaded = true;
+        try {
+            if (java.nio.file.Files.exists(prefsFile())) {
+                String[] p = java.nio.file.Files.readString(prefsFile()).trim().split(" ");
+                if (p.length == 2) {
+                    notify = !p[0].equals("0");
+                    sound = !p[1].equals("0");
+                }
+            }
+        } catch (java.io.IOException e) {
+            KitKatVisualsClient.LOGGER.warn("FriendChat: настройки не прочитаны: {}", e.toString());
+        }
+    }
+
+    public static boolean notifyEnabled() { loadPrefs(); return notify; }
+
+    public static boolean soundEnabled() { loadPrefs(); return sound; }
+
+    public static void setPrefs(boolean n, boolean s) {
+        loadPrefs();
+        notify = n;
+        sound = s;
+        try {
+            java.nio.file.Files.writeString(prefsFile(), (n ? "1" : "0") + " " + (s ? "1" : "0"));
+        } catch (java.io.IOException e) {
+            KitKatVisualsClient.LOGGER.warn("FriendChat: настройки не сохранены: {}", e.toString());
+        }
+    }
+
     public static int totalUnread() {
         int n = 0;
         for (int v : UNREAD.values()) n += v;
@@ -146,7 +184,8 @@ public final class FriendChat {
             boolean seen = viewing != null && viewing.equals(m.from()) && c.currentScreen instanceof ChatScreen;
             if (!seen) {
                 UNREAD.merge(m.from(), 1, Integer::sum);
-                ping = true;
+                ping |= soundEnabled();
+                if (!notifyEnabled()) continue;
                 String shown = m.text().length() > 80 ? m.text().substring(0, 80) + "…" : m.text();
                 EventBus.post(new NotificationEvent(m.name(), shown, 0x9D6BFF));
                 if (c.inGameHud != null) {

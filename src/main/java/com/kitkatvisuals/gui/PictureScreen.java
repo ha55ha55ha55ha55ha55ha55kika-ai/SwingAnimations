@@ -148,7 +148,7 @@ public final class PictureScreen extends Screen {
 
     /** Файлы, брошенные мышью в окно игры. */
     @Override
-    public void filesDragged(List<Path> paths) {
+    public void onFilesDropped(List<Path> paths) {
         for (Path p : paths) addFile(p);
     }
 
