@@ -898,5 +898,14 @@
   "kitkatvisuals.mode.backflip": "Backflip",
   "kitkatvisuals.mode.fan": "Fan",
   "kitkatvisuals.mode.combo": "Combo",
-  "kitkatvisuals.setting.target_hud.style": "Style"
+  "kitkatvisuals.setting.target_hud.style": "Style",
+  "kitkatvisuals.setting.interface.top_bar": "Top bar watermark",
+  "kitkatvisuals.setting.interface.fancy_effects": "Effects panel with icons",
+  "kitkatvisuals.setting.interface.cat": "Cat on effects panel",
+  "kitkatvisuals.setting.glow_hand.style": "Style",
+  "kitkatvisuals.setting.glow_hand.thickness": "Outline thickness",
+  "kitkatvisuals.setting.glow_hand.passes": "Outline brightness",
+  "kitkatvisuals.setting.inventory_hud.background": "Background",
+  "kitkatvisuals.setting.inventory_hud.x": "X offset",
+  "kitkatvisuals.setting.inventory_hud.y": "Y offset"
 }

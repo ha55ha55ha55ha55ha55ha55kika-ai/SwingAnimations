@@ -104,6 +104,7 @@ public final class PhoneScreen extends Screen {
         icon(ctx, mx, my, 1, "Змейка", 0xFF6B8E23, App.SNAKE);
         icon(ctx, mx, my, 2, "2048", 0xFFD98E32, App.G2048);
         icon(ctx, mx, my, 3, "YouTube", 0xFFCC2222, App.YOUTUBE);
+        button(ctx, mx, my, px + 18, py + 164, pw - 36, 20, "Картинки", () -> client.setScreen(new PictureScreen()));
     }
 
     private void icon(DrawContext ctx, int mx, int my, int i, String name, int color, App target) {

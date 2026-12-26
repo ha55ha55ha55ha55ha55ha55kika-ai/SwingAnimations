@@ -201,6 +201,8 @@ public final class ModuleManager {
         MODULES.add(aspectRatio);
         hotbar = new HotbarModule();
         MODULES.add(hotbar);
+        MODULES.add(new PicturesModule());
+        MODULES.add(new InventoryHudModule());
         com.kitkatvisuals.gui.HudLayout.load();
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (!(screen instanceof ChatScreen)) return;

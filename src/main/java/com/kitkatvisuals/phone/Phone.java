@@ -24,6 +24,12 @@ public final class Phone {
             if (open && c.currentScreen == null && c.player != null) c.setScreen(new PhoneScreen());
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
+                dispatcher.register(ClientCommandManager.literal("pictures").executes(ctx -> {
+                    var client = ctx.getSource().getClient();
+                    client.send(() -> client.setScreen(new com.kitkatvisuals.gui.PictureScreen()));
+                    return 1;
+                })));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
                 dispatcher.register(ClientCommandManager.literal("phone").executes(ctx -> {
                     var client = ctx.getSource().getClient();
                     client.send(() -> client.setScreen(new PhoneScreen()));   // после закрытия чата

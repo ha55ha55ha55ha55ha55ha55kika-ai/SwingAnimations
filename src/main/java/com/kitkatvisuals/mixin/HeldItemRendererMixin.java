@@ -61,8 +61,19 @@ public abstract class HeldItemRendererMixin {
         HandProfile active = swa$profile;
         matrices.push();
         try {
+            com.kitkatvisuals.module.GlowHandModule glow = com.kitkatvisuals.module.ModuleManager.glowHand;
+            if (glow != null && glow.isEnabled()) {
+                float outlineSwing = passed;
+                glow.outline(matrices, vertexConsumers, silhouette -> original.call(player, tickDelta, pitch, hand,
+                        outlineSwing, item, equipProgress, matrices, silhouette, light));
+            }
             original.call(player, tickDelta, pitch, hand, passed, item, equipProgress,
                     matrices, vertexConsumers, light);
+            if (glow != null && glow.isEnabled()) {
+                float fillSwing = passed;
+                glow.fill(vertexConsumers, tinted -> original.call(player, tickDelta, pitch, hand,
+                        fillSwing, item, equipProgress, matrices, tinted, light));
+            }
         } finally {
             matrices.pop();
             swa$profile = null;

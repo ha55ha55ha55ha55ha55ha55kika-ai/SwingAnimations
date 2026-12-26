@@ -3,9 +3,12 @@ package com.kitkatvisuals.module;
 import com.kitkatvisuals.gui.Hud;
 import com.kitkatvisuals.gui.HudLayout;
 import com.kitkatvisuals.gui.Ui;
+import com.kitkatvisuals.link.FriendChat;
+import com.kitkatvisuals.util.TpsMeter;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.util.InputUtil;
@@ -49,6 +52,12 @@ public final class InterfaceModule extends Module {
     private final Setting.Bool effects = add(new Setting.Bool("effects", "Effects", true));
     private final Setting.Num effectsScale = add(new Setting.Num("effects_scale", "Effects scale", 0.8f, 0.5f, 1.5f, 0.05f)
             .<Setting.Num>visibleWhen(() -> effects.value));
+
+    private final Setting.Bool topBar = add(new Setting.Bool("top_bar", "Top bar watermark", true));
+    private final Setting.Bool fancyEffects = add(new Setting.Bool("fancy_effects", "Effects panel with icons", true));
+    private final Setting.Bool cat = add(new Setting.Bool("cat", "Cat on effects panel", true)
+            .<Setting.Bool>visibleWhen(() -> effects.value && fancyEffects.value));
+    private final List<StatusEffectInstance> efItems = new ArrayList<>();
 
     private final HudLayout.Win winWatermark = HudLayout.win("watermark");
     private final HudLayout.Win winKeybinds = HudLayout.win("keybinds");
@@ -114,7 +123,9 @@ public final class InterfaceModule extends Module {
         efLeft.clear();
         efRight.clear();
         efColors.clear();
+        efItems.clear();
         if (p != null) {
+            efItems.addAll(p.getStatusEffects());
             for (StatusEffectInstance e : p.getStatusEffects()) {
                 Text nm = e.getEffectType().value().getName();
                 Text n = e.getAmplifier() > 0 ? Text.empty().append(nm).append(" " + (e.getAmplifier() + 1)) : nm;
@@ -148,10 +159,14 @@ public final class InterfaceModule extends Module {
         if (p == null || mc.world == null || mc.options.hudHidden) return;
         int x = 8;
         int y = 8;
-        if (watermark.value || name.value || fps.value || bps.value || time.value) y = topRow(ctx, mc, x, y);
+        if (topBar.value && watermark.value) drawTopBar(ctx, mc);
+        else if (watermark.value || name.value || fps.value || bps.value || time.value) y = topRow(ctx, mc, x, y);
         if (coords.value) y = coordsChip(ctx, p, x, y);
         if (keybinds.value) y = keybindsBlock(ctx, x, y);
-        if (effects.value) effectsBlock(ctx, x, y);
+        if (effects.value) {
+            if (fancyEffects.value) effectsPanel(ctx, mc, x, y);
+            else effectsBlock(ctx, x, y);
+        }
     }
 
     // ---------------- таблетки ----------------
@@ -191,6 +206,126 @@ public final class InterfaceModule extends Module {
         if (time.value) cx0 += chip(ctx, cx0, y, I_CLOCK, timeStr, Ui.TEXT) + GAP;
         HudLayout.pop(ctx, winWatermark, x, y, Math.max(1, cx0 - GAP - x), H);
         return y + H + GAP;
+    }
+
+    // ---------------- плашка сверху по центру ----------------
+
+    private void drawTopBar(DrawContext ctx, MinecraftClient mc) {
+        List<String> parts = new ArrayList<>();
+        parts.add("KitKatVisuals");
+        if (name.value) parts.add(mc.getSession().getUsername());
+        if (fps.value) parts.add(mc.getCurrentFps() + " fps");
+        double tps = TpsMeter.tps();
+        parts.add((tps < 0 ? "--" : String.format(Locale.ROOT, "%.1f", tps)) + " tps");
+        PlayerListEntry me = mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+        if (me != null) parts.add(me.getLatency() + " ms");
+        if (bps.value) parts.add(bpsStr);
+        if (time.value) parts.add(LocalTime.now().format(TIME));
+
+        int unread = FriendChat.totalUnread();
+        String count = Integer.toString(unread);
+        int h = 18;
+        int w = 8 + 17 + 6;
+        for (String part : parts) w += Hud.w(part) + 12;
+        w += 8 + Hud.w(count) + 8;
+        int x = (ctx.getScaledWindowWidth() - w) / 2;
+        int y = 4;
+
+        HudLayout.push(ctx, winWatermark);
+        Ui.rect(ctx, x, y, w, h, 7, 0xE60E0F14);
+        ctx.drawTexture(RenderLayer::getGuiTextured, LOGO, x + 8, y + 3, 0f, 0f, 17, 12, 128, 92, 128, 92);
+        int cx0 = x + 8 + 17 + 6;
+        for (int i = 0; i < parts.size(); i++) {
+            Hud.text(ctx, parts.get(i), cx0, y + 5, i == 0 ? Ui.TEXT : 0xFFC9CBD6);
+            cx0 += Hud.w(parts.get(i)) + 5;
+            ctx.fill(cx0, y + 8, cx0 + 2, y + 10, 0x66FFFFFF);      // точка-разделитель
+            cx0 += 7;
+        }
+        int bell = unread > 0 ? 0xFFFFD24A : 0xFFFFFFFF;            // колокольчик: непрочитанные от друзей
+        ctx.fill(cx0 + 2, y + 5, cx0 + 4, y + 6, bell);
+        ctx.fill(cx0 + 1, y + 6, cx0 + 5, y + 10, bell);
+        ctx.fill(cx0, y + 10, cx0 + 6, y + 11, bell);
+        ctx.fill(cx0 + 2, y + 12, cx0 + 4, y + 13, bell);
+        Hud.text(ctx, count, cx0 + 10, y + 5, bell);
+        HudLayout.pop(ctx, winWatermark, x, y, w, h);
+    }
+
+    // ---------------- панель эффектов ----------------
+
+    private void effectsPanel(DrawContext ctx, MinecraftClient mc, int x, int y) {
+        boolean sample = efItems.isEmpty();
+        if (sample && !HudLayout.editing()) return;
+        List<Text> names = sample ? S_EF_L : efLeft;
+        List<Text> times = new ArrayList<>(sample ? S_EF_R : efRight);
+        if (!sample) {
+            for (int i = 0; i < times.size() && i < efItems.size(); i++) {
+                if (efItems.get(i).isInfinite()) times.set(i, Text.literal("∞"));
+            }
+        }
+        int nameW = 0;
+        int timeW = 18;
+        for (int i = 0; i < names.size(); i++) {
+            nameW = Math.max(nameW, Hud.w(names.get(i)));
+            timeW = Math.max(timeW, Hud.w(times.get(i)) + 8);
+        }
+        int row = 17;
+        int w = Math.max(100, 8 + 12 + 5 + nameW + 12 + timeW + 6);
+        int h = names.size() * row + 6;
+        float sc = effectsScale.value;
+        int top = cat.value ? 12 : 0;          // место под котика
+
+        HudLayout.push(ctx, winEffects);
+        MatrixStack m = ctx.getMatrices();
+        m.push();
+        m.translate(x, y, 0f);
+        m.scale(sc, sc, 1f);
+        m.translate(-x, -y, 0f);
+        if (cat.value) drawCat(ctx, x + w / 2 - 10, y + 1);
+        Ui.rect(ctx, x, y + top, w, h, 7, 0xE60E0F14);
+        for (int i = 0; i < names.size(); i++) {
+            int ry = y + top + 3 + i * row;
+            if (!sample && i < efItems.size()) {
+                var sprite = mc.getStatusEffectSpriteManager().getSprite(efItems.get(i).getEffectType());
+                ctx.drawSpriteStretched(RenderLayer::getGuiTextured, sprite, x + 8, ry + 2, 12, 12);
+            } else {
+                Hud.icon(ctx, I_FLASK, x + 8, ry + 2, 12);
+            }
+            Hud.text(ctx, names.get(i), x + 25, ry + 4, sample ? Ui.TEXT : efColors.get(i));
+            int bx = x + w - 6 - timeW;
+            Ui.rect(ctx, bx, ry + 2, timeW, 13, 4, 0x33FFFFFF);
+            Hud.text(ctx, times.get(i), bx + (timeW - Hud.w(times.get(i))) / 2, ry + 5, 0xFFC9CBD6);
+        }
+        m.pop();
+        HudLayout.pop(ctx, winEffects, x, y, Math.round(w * sc), Math.round((h + top) * sc));
+    }
+
+    /** Пиксельный трёхцветный котик, выглядывающий из-за панели (20×11). */
+    private static void drawCat(DrawContext ctx, int x, int y) {
+        String[] art = {
+                "..o..............w..",
+                "..oo............ww..",
+                "..ooo..........www..",
+                "..oooooowwwwwwwwww..",
+                ".ooooooowwwwwwwwwww.",
+                ".oookkoowwwwwwkkwww.",
+                ".oookkoowwwwwwkkwww.",
+                "oooooowwwppwwwwwwwww",
+                "oooowwwwwwwwwwwwwwww",
+                ".oowwwwwwwwwwwwwwww.",
+                "..wwwwwwwwwwwwwwww..",
+        };
+        for (int r = 0; r < art.length; r++) {
+            for (int c = 0; c < art[r].length(); c++) {
+                int color = switch (art[r].charAt(c)) {
+                    case 'o' -> 0xFFE8903A;
+                    case 'w' -> 0xFFF4EFE6;
+                    case 'k' -> 0xFF1B1B1F;
+                    case 'p' -> 0xFFF08A9B;
+                    default -> 0;
+                };
+                if (color != 0) ctx.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+            }
+        }
     }
 
     private int coordsChip(DrawContext ctx, ClientPlayerEntity p, int x, int y) {

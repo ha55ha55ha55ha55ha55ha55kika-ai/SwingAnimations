@@ -1094,5 +1094,14 @@
   "kitkatvisuals.mode.backflip": "Сальто",
   "kitkatvisuals.mode.fan": "Веер",
   "kitkatvisuals.mode.combo": "Комбо",
-  "kitkatvisuals.setting.target_hud.style": "Стиль"
+  "kitkatvisuals.setting.target_hud.style": "Стиль",
+  "kitkatvisuals.setting.interface.top_bar": "Плашка сверху по центру",
+  "kitkatvisuals.setting.interface.fancy_effects": "Панель эффектов с иконками",
+  "kitkatvisuals.setting.interface.cat": "Котик на панели эффектов",
+  "kitkatvisuals.setting.glow_hand.style": "Стиль",
+  "kitkatvisuals.setting.glow_hand.thickness": "Толщина контура",
+  "kitkatvisuals.setting.glow_hand.passes": "Яркость контура",
+  "kitkatvisuals.setting.inventory_hud.background": "Фон",
+  "kitkatvisuals.setting.inventory_hud.x": "Смещение X",
+  "kitkatvisuals.setting.inventory_hud.y": "Смещение Y"
 }

@@ -61,7 +61,8 @@
     "FriendGlowRendererMixin",
     "FriendGlowModelMixin",
     "AspectRatioMixin",
-    "HotbarMixin"
+    "HotbarMixin",
+    "TpsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

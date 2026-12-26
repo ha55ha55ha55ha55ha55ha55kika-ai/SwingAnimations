@@ -13,6 +13,13 @@ public final class TintProvider implements VertexConsumerProvider {
     private final VertexConsumerProvider base;
     private final int tr, tg, tb, ta;
 
+    private RenderLayer override;   // если задан, всё рисуется в этот слой (силуэт для контура)
+
+    public TintProvider(VertexConsumerProvider base, int argb, RenderLayer layer) {
+        this(base, argb);
+        this.override = layer;
+    }
+
     /** argb: цвет и общая прозрачность, всё как 0..255. */
     public TintProvider(VertexConsumerProvider base, int argb) {
         this.base = base;
@@ -25,7 +32,7 @@ public final class TintProvider implements VertexConsumerProvider {
     @Override
     public VertexConsumer getBuffer(RenderLayer layer) {
         if (layer.toString().toLowerCase(java.util.Locale.ROOT).contains("glint")) return new Tint(null);
-        return new Tint(base.getBuffer(TexturedRenderLayers.getItemEntityTranslucentCull()));
+        return new Tint(base.getBuffer(override != null ? override : TexturedRenderLayers.getItemEntityTranslucentCull()));
     }
 
     private final class Tint implements VertexConsumer {
